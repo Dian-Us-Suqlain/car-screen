@@ -3,7 +3,7 @@
 [![CI](https://github.com/Dian-Us-Suqlain/car-screen/actions/workflows/ci.yml/badge.svg)](https://github.com/Dian-Us-Suqlain/car-screen/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-A neon home screen for cheap Android car head units: a swipeable **Drive** and **Media** dashboard
+A neon home screen for Android car head units: a swipeable **Drive** and **Media** dashboard
 that follows the sun from night to dawn to day to dusk, plus a **web remote** a passenger can open on
 their phone. Plain Java views, no Gradle, no libraries, and under 80 MB of memory on a 2 GB unit.
 
