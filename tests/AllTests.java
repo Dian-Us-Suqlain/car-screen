@@ -1,6 +1,8 @@
 package com.carscreen.launcher.tests;
 
+import com.carscreen.launcher.core.AppPicker;
 import com.carscreen.launcher.core.CommandCodec;
+import com.carscreen.launcher.core.ScreenLight;
 import com.carscreen.launcher.core.Hmac;
 import com.carscreen.launcher.core.HttpServer;
 import com.carscreen.launcher.core.MapMath;
@@ -99,6 +101,7 @@ public final class AllTests {
         trip();
         spectrum();
         weather();
+        appsPage();
         nowPlaying();
         protocol();
         router(html);
@@ -121,6 +124,96 @@ public final class AllTests {
         check(near(MapMath.distanceMeters(31.52, 74.35, 31.52, 74.35), 0.0, 1e-9), "map: same point is 0 m apart");
         double x = MapMath.lonToTileX(74.3587, 16);
         check(x > 0 && x < (1 << 16), "map: Lahore falls inside the zoom-16 grid");
+    }
+
+    // ---------------------------------------------------------------- Apps page
+
+    private static void appsPage() {
+        // Installed: maps (by id or its package), radio, settings, chrome, a, b, c. Not installed: youtube, spotify.
+        final Map<String, String> installed = new java.util.HashMap<>();
+        installed.put("maps", "gmaps");
+        installed.put("com.google.android.apps.maps", "gmaps");
+        installed.put("radio", "fm");
+        installed.put("settings", "set");
+        installed.put("com.android.chrome", "chrome");
+        installed.put("a", "a");
+        installed.put("b", "b");
+        installed.put("c", "c");
+        AppPicker.Resolver r = new AppPicker.Resolver() {
+            public String resolve(String key) {
+                return installed.get(key);
+            }
+        };
+        List<String> favs = java.util.Arrays.asList("maps", "youtube", "spotify", "radio");
+        List<String> grid = java.util.Arrays.asList("com.google.android.apps.maps", "settings", "com.android.chrome", "nope");
+        List<String> others = java.util.Arrays.asList("a", "b", "c", "settings");
+
+        AppPicker.Picked p = AppPicker.pick(favs, grid, others, r, 4, 3);
+        check(p.favourites.equals(java.util.Arrays.asList("maps", "radio", "settings", "com.android.chrome")),
+                "apps: missing favourites are skipped and refilled from the grid list, in order");
+        check(p.grid.equals(java.util.Arrays.asList("a", "b", "c")),
+                "apps: the same app (maps by id and by package) shows once; others fill the grid");
+        AppPicker.Picked small = AppPicker.pick(favs, grid, java.util.Collections.<String>emptyList(), r, 4, 11);
+        check(small.favourites.size() == 4 && small.grid.isEmpty(), "apps: few apps installed: favourites first, grid may be empty");
+        AppPicker.Picked full = AppPicker.pick(java.util.Arrays.asList("a"), grid, others, r, 1, 2);
+        check(full.favourites.equals(java.util.Arrays.asList("a")) && full.grid.equals(java.util.Arrays.asList("com.google.android.apps.maps", "settings")),
+                "apps: stops when every slot is full");
+
+        ThemeSpec spec = ThemeSpec.parse("{\"apps\": [\"radio\", 7, \"com.android.chrome\"]}");
+        check(spec.appGrid.equals(java.util.Arrays.asList("radio", "com.android.chrome")), "spec: apps grid list (non-strings ignored)");
+        check(ThemeSpec.parse("{}").appGrid.contains("btmusic"), "spec: built-in apps grid when theme.json has none");
+
+        // Screen light: no override until something asks for one.
+        java.util.EnumMap<ThemePhase, Integer> auto = new java.util.EnumMap<>(ThemePhase.class);
+        ScreenLight none = new ScreenLight(auto);
+        none.onSunPhase(ThemePhase.DAY, 100);
+        check(none.window(0.5f) == ScreenLight.SYSTEM, "light: follows the system by default");
+        none.setManual(0.02f);
+        check(near(none.window(0.5f), ScreenLight.MIN_MANUAL, 1e-6), "light: slider can't go below the minimum");
+
+        auto.put(ThemePhase.DAY, 90);
+        auto.put(ThemePhase.NIGHT, 35);
+        ScreenLight l = new ScreenLight(auto);
+        l.onSunPhase(ThemePhase.DAY, 100);
+        check(near(l.window(0.5f), 0.90, 1e-6), "light: auto level for the phase");
+        l.setManual(0.6f);
+        l.onSunPhase(ThemePhase.DAY, 100);
+        check(near(l.window(0.5f), 0.60, 1e-6), "light: manual level holds within a phase");
+        l.onSunPhase(ThemePhase.DUSK, 100);
+        check(near(l.window(0.5f), 0.60, 1e-6), "light: a phase without an auto level keeps the manual one");
+        l.onSunPhase(ThemePhase.NIGHT, 100);
+        check(near(l.window(0.5f), 0.35, 1e-6), "light: a phase with an auto level replaces the manual one");
+
+        l.setNight(true, 100);
+        check(near(l.window(0.5f), 0.25, 1e-6) && l.night(), "light: night mode caps brightness");
+        l.setOff(true);
+        check(near(l.window(0.5f), ScreenLight.OFF, 1e-6), "light: screen off is the dimmest level");
+        l.setOff(false);
+        check(!l.onSunPhase(ThemePhase.NIGHT, 100) && l.night(), "light: night mode holds through the night");
+        check(l.onSunPhase(ThemePhase.DAWN, 100) && !l.night(), "light: night mode ends in the morning");
+
+        ScreenLight noon = new ScreenLight(null);
+        noon.onSunPhase(ThemePhase.DAY, 100);
+        noon.setNight(true, 100);
+        check(near(noon.window(0.5f), ScreenLight.NIGHT_CAP, 1e-6), "light: night mode with no other level uses the cap");
+        check(!noon.onSunPhase(ThemePhase.DAY, 100) && noon.night(), "light: night mode turned on at noon doesn't end the same day");
+        noon.onSunPhase(ThemePhase.DUSK, 100);
+        check(noon.onSunPhase(ThemePhase.DAWN, 100) && !noon.night(), "light: ... it ends the next morning");
+        noon.setNight(true, 100);
+        noon.setNight(false, 100);
+        check(noon.window(0.5f) == ScreenLight.SYSTEM, "light: tapping night mode off restores the level");
+
+        // The launcher wasn't on screen all evening: night mode still ends the next morning.
+        ScreenLight away = new ScreenLight(null);
+        away.onSunPhase(ThemePhase.DAY, 100);
+        away.setNight(true, 100);
+        check(away.onSunPhase(ThemePhase.DAY, 101) && !away.night(), "light: night mode ends the next day even if the evening was missed");
+        // Night mode never brightens a screen that is already dimmer than its cap.
+        ScreenLight dim = new ScreenLight(null);
+        dim.onSunPhase(ThemePhase.NIGHT, 100);
+        dim.setNight(true, 100);
+        check(dim.window(0.10f) == ScreenLight.SYSTEM, "light: night mode leaves a dimmer system level alone");
+        check(near(dim.window(0.80f), ScreenLight.NIGHT_CAP, 1e-6), "light: night mode caps a brighter system level");
     }
 
     private static void theme() {
@@ -240,7 +333,9 @@ public final class AllTests {
         }
         check(same, "spec: shipped theme.json parses and matches the built-in palettes");
         check(f.accent().accent == 0xFF00E5FF && f.accents.get("Ember").hueHigh == -12, "spec: theme.json accents");
-        check(f.tileUrl.contains("{z}") && "Lahore".equals(f.cityName) && f.favourites.size() == 4 && f.brightnessByPhase.isEmpty(),
+        check(f.tileUrl.contains("{z}") && "Lahore".equals(f.cityName) && f.favourites.size() == 4
+                        && Integer.valueOf(35).equals(f.brightnessByPhase.get(ThemePhase.NIGHT))
+                        && Integer.valueOf(100).equals(f.brightnessByPhase.get(ThemePhase.DAY)),
                 "spec: theme.json map, city, favourites, brightness");
         ThemeSpec empty = ThemeSpec.parse("{}");
         check(empty.warning == null && empty.palette(ThemePhase.DAY).get(Palette.BG) == 0xFFEEF1F6, "spec: {} gives all defaults");

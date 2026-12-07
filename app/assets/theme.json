@@ -21,5 +21,6 @@
   },
   "fallbackCity": { "name": "Lahore", "lat": 31.5204, "lon": 74.3587 },
   "favourites": ["maps", "youtube", "spotify", "carplay"],
-  "brightnessByPhase": {}
+  "apps": ["btmusic", "radio", "phone", "music", "com.android.chrome", "com.android.vending", "settings"],
+  "brightnessByPhase": {"dawn": 70, "day": 100, "dusk": 60, "night": 35}
 }

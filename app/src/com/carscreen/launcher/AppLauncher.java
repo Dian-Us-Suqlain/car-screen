@@ -22,13 +22,13 @@ import java.util.Map;
  * Finds the apps behind each tile. Head-unit vendors use their own package names for
  * BT Music, Radio and Phone, so tiles match by known package first, then by app label.
  */
-final class AppLauncher {
+public final class AppLauncher {
 
-    static final class App {
-        final String label;
+    public static final class App {
+        public final String label;
         final String labelLower;
-        final String pkg;
-        final String cls;
+        public final String pkg;
+        public final String cls;
         final ResolveInfo info;
 
         App(String label, String pkg, String cls, ResolveInfo info) {
@@ -55,6 +55,7 @@ final class AppLauncher {
         PACKAGES.put("radio", new String[]{"com.imotor.fmam"});
         PACKAGES.put("phone", new String[]{"com.imotor.contacts"});
         PACKAGES.put("music", new String[]{"com.imotor.music"});
+        PACKAGES.put("settings", new String[]{"com.android.settings"});
         LABELS.put("carplay", new String[]{"carplay"});
         LABELS.put("music", new String[]{"music"});
         LABELS.put("maps", new String[]{"maps", "google maps", "waze", "navigation", "navi"});
@@ -67,7 +68,7 @@ final class AppLauncher {
 
     private static AppLauncher instance;
 
-    static synchronized AppLauncher get(Context context) {
+    public static synchronized AppLauncher get(Context context) {
         if (instance == null) {
             instance = new AppLauncher(context.getApplicationContext());
         }
@@ -85,7 +86,7 @@ final class AppLauncher {
     }
 
     /** Reloads the list of launchable apps. Call off the main thread. */
-    synchronized void refresh() {
+    public synchronized void refresh() {
         Intent main = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
         List<ResolveInfo> found = pm.queryIntentActivities(main, 0);
         List<App> out = new ArrayList<>();
@@ -115,12 +116,12 @@ final class AppLauncher {
         }
     }
 
-    List<App> apps() {
+    public List<App> apps() {
         return apps;
     }
 
     /** The installed app for a tile id, or null. */
-    App find(String id) {
+    public App find(String id) {
         List<App> list = apps;
         String[] comps = COMPONENTS.get(id);
         if (comps != null) {
@@ -167,7 +168,32 @@ final class AppLauncher {
         return null;
     }
 
-    Drawable icon(App a) {
+    /**
+     * A theme.json key: a tile id ("radio"), a package name (has a dot) or one screen of a package
+     * ("package/class", for apps with several, like phoneconnect). The installed app, or null.
+     */
+    public App findKey(String key) {
+        if (key.indexOf('.') < 0) {
+            return find(key);
+        }
+        boolean screen = key.indexOf('/') >= 0;
+        for (App a : apps) {
+            if (screen ? (a.pkg + "/" + a.cls).equals(key) : a.pkg.equals(key)) {
+                return a;
+            }
+        }
+        return null;
+    }
+
+    /** Opens a theme.json key: tile ids keep their special cases (exact screens, Settings), packages open directly. */
+    public Intent intentForKey(String key, App app) {
+        if (key.indexOf('.') < 0) {
+            return intentFor(key);
+        }
+        return app == null ? null : launchIntent(app);
+    }
+
+    public Drawable icon(App a) {
         try {
             return a.info.loadIcon(pm);
         } catch (RuntimeException e) {
@@ -175,7 +201,7 @@ final class AppLauncher {
         }
     }
 
-    Intent launchIntent(App a) {
+    public Intent launchIntent(App a) {
         return new Intent(Intent.ACTION_MAIN)
                 .addCategory(Intent.CATEGORY_LAUNCHER)
                 .setComponent(new ComponentName(a.pkg, a.cls))
@@ -183,7 +209,7 @@ final class AppLauncher {
     }
 
     /** The intent for a tile or remote target, or null when nothing on the unit can handle it. */
-    Intent intentFor(String id) {
+    public Intent intentFor(String id) {
         switch (id) {
             case "home":
                 return new Intent(ctx, MainActivity.class);
@@ -218,7 +244,7 @@ final class AppLauncher {
     }
 
     /** The unit's original home screen, so the owner can always get back to it. */
-    Intent stockHomeIntent() {
+    public Intent stockHomeIntent() {
         Intent home = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME);
         for (ResolveInfo ri : pm.queryIntentActivities(home, 0)) {
             if (ri.activityInfo == null) {

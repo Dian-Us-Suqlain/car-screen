@@ -23,6 +23,7 @@ public final class SliderView extends View {
     }
 
     private final boolean vertical;
+    private boolean bar;
     private final Paint track = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint thumb = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -42,6 +43,12 @@ public final class SliderView extends View {
 
     public void setListener(Listener l) {
         listener = l;
+    }
+
+    /** Horizontal only: draw as a filled bar (the Apps page's quick sliders) instead of a seek line. */
+    public void setBar(boolean filledBar) {
+        bar = filledBar;
+        invalidate();
     }
 
     public void setColors(int trackColor, int accent, int accent2, int thumbColor) {
@@ -104,7 +111,8 @@ public final class SliderView extends View {
     }
 
     private void track(MotionEvent e, boolean done) {
-        float v = vertical ? 1f - e.getY() / getHeight() : (e.getX() - 8) / (getWidth() - 16);
+        float v = vertical ? 1f - e.getY() / getHeight()
+                : bar ? e.getX() / getWidth() : (e.getX() - 8) / (getWidth() - 16);
         value = Math.max(0f, Math.min(1f, v));
         invalidate();
         if (listener != null) {
@@ -127,6 +135,20 @@ public final class SliderView extends View {
                 fill.setShader(new LinearGradient(0, h, 0, 0, accent, accent2, Shader.TileMode.CLAMP));
             }
             c.drawRect(0, h * (1 - value), w, h, fill);
+            c.restore();
+            return;
+        }
+        if (bar) {
+            r.set(0, 0, w, h);
+            clip.reset();
+            clip.addRoundRect(r, 12, 12, Path.Direction.CW);
+            c.save();
+            c.clipPath(clip);
+            c.drawRect(r, track);
+            if (fill.getShader() == null) {
+                fill.setShader(new LinearGradient(0, 0, w, 0, accent, accent2, Shader.TileMode.CLAMP));
+            }
+            c.drawRect(0, 0, w * value, h, fill);
             c.restore();
             return;
         }

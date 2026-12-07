@@ -32,6 +32,8 @@ public final class ThemeHost {
     private final List<Listener> listeners = new ArrayList<>();
     private ThemePhase phase;
     private ThemePhase forced;
+    private boolean nightMode;
+    private ThemePhase sunPhase;
     private Palette from;
     private Palette to;
     private float t = 1f;
@@ -81,7 +83,8 @@ public final class ThemeHost {
         int doy = SunTimes.dayOfYear(c.get(Calendar.YEAR), c.get(Calendar.MONTH) + 1, c.get(Calendar.DAY_OF_MONTH));
         sun = SunTimes.compute(lat, lon, doy, utcOffset);
         int minute = c.get(Calendar.HOUR_OF_DAY) * 60 + c.get(Calendar.MINUTE);
-        ThemePhase next = forced != null ? forced : ThemePhase.of(minute, sun);
+        sunPhase = ThemePhase.of(minute, sun);
+        ThemePhase next = nightMode ? ThemePhase.NIGHT : forced != null ? forced : sunPhase;
         if (next == phase) {
             notifyListeners(); // the label's clock text may still change
             return;
@@ -123,6 +126,23 @@ public final class ThemeHost {
         return phase;
     }
 
+    /** The sun's own phase, even in night mode or a preview. */
+    public ThemePhase sunPhase() {
+        return sunPhase;
+    }
+
+    /** Night mode (the Apps page's quick control): the Night palette over any preview, until turned off. */
+    public void setNightMode(boolean on) {
+        if (on != nightMode) {
+            nightMode = on;
+            recompute(true);
+        }
+    }
+
+    public boolean nightMode() {
+        return nightMode;
+    }
+
     /** The colours to draw with right now (mid-fade while the phase changes). */
     public Palette palette() {
         return t >= 1f ? to : Palette.lerp(from, to, t);
@@ -157,13 +177,13 @@ public final class ThemeHost {
 
     /** e.g. "Auto · Night theme · sunrise 6:47 AM". */
     public String label() {
-        StringBuilder b = new StringBuilder(forced != null ? "Preview · " : "Auto · ");
+        StringBuilder b = new StringBuilder(nightMode ? "Night mode · " : forced != null ? "Preview · " : "Auto · ");
         b.append(phase.label()).append(" theme");
         if (sun != null && !sun.polarDay && !sun.polarNight) {
             boolean up = phase == ThemePhase.DAY || phase == ThemePhase.DAWN;
             b.append(" · ").append(up ? "sunset " : "sunrise ").append(ThemePhase.clock(up ? sun.set : sun.rise));
         }
-        if (!hasFix && forced == null) {
+        if (!hasFix && forced == null && !nightMode) {
             b.append(" (").append(spec.cityName.isEmpty() ? "default city" : spec.cityName).append(")");
         }
         return b.toString();

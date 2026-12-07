@@ -8,7 +8,9 @@ ICONS = ["map-pin", "locate-fixed", "navigation", "wifi", "bluetooth", "moon-sta
          "cloud", "cloud-sun", "cloud-moon", "cloud-rain", "cloud-drizzle", "cloud-snow",
          "cloud-lightning", "cloud-fog",
          # Media page
-         "shuffle", "repeat", "volume-2", "volume-x", "list-music", "radio", "usb", "sliders-vertical", "music", "clapperboard"]
+         "shuffle", "repeat", "volume-2", "volume-x", "list-music", "radio", "usb", "sliders-vertical", "music", "clapperboard",
+         # Apps page
+         "layout-grid", "power"]
 # No brand logos: they are trademarks, so streaming sources use generic Lucide glyphs.
 src = json.load(open(os.path.join(ROOT, "scripts", "icons.json")))
 out = os.path.join(ROOT, "app", "res", "drawable")

@@ -53,6 +53,8 @@ public final class ThemeSpec {
     public final String cityName;
     public final double cityLat, cityLon;
     public final List<String> favourites;
+    /** Apps page grid, in order: tile ids ("radio") or package names. Missing apps are skipped. */
+    public final List<String> appGrid;
     /** Optional screen brightness (0..100) per phase; empty = don't touch brightness. */
     public final Map<ThemePhase, Integer> brightnessByPhase;
     /** Non-null when the file had a problem; the defaults were used for the broken parts. */
@@ -71,6 +73,7 @@ public final class ThemeSpec {
         cityLat = b.cityLat;
         cityLon = b.cityLon;
         favourites = Collections.unmodifiableList(b.favourites);
+        appGrid = Collections.unmodifiableList(b.appGrid);
         brightnessByPhase = Collections.unmodifiableMap(b.brightness);
         warning = b.warning;
     }
@@ -183,15 +186,13 @@ public final class ThemeSpec {
             }
         }
 
-        Object favs = m.get("favourites");
-        if (favs instanceof List) {
-            List<String> f = new ArrayList<>();
-            for (Object o : (List<?>) favs) {
-                if (o instanceof String) {
-                    f.add((String) o);
-                }
-            }
-            b.favourites = f;
+        List<String> favs = strings(m.get("favourites"));
+        if (favs != null) {
+            b.favourites = favs;
+        }
+        List<String> grid = strings(m.get("apps"));
+        if (grid != null) {
+            b.appGrid = grid;
         }
 
         Object br = m.get("brightnessByPhase");
@@ -204,6 +205,20 @@ public final class ThemeSpec {
             }
         }
         return b.build();
+    }
+
+    /** The strings in a JSON list, or null when it isn't a list. */
+    private static List<String> strings(Object o) {
+        if (!(o instanceof List)) {
+            return null;
+        }
+        List<String> out = new ArrayList<>();
+        for (Object e : (List<?>) o) {
+            if (e instanceof String) {
+                out.add((String) e);
+            }
+        }
+        return out;
     }
 
     private static int color(Object o, int fallback) {
@@ -251,6 +266,7 @@ public final class ThemeSpec {
         double cityLat = 31.5204;
         double cityLon = 74.3587;
         List<String> favourites = new ArrayList<>(java.util.Arrays.asList("maps", "youtube", "spotify", "carplay"));
+        List<String> appGrid = new ArrayList<>(java.util.Arrays.asList("btmusic", "radio", "phone", "music", "settings"));
         Map<ThemePhase, Integer> brightness = new EnumMap<>(ThemePhase.class);
         String warning;
 
