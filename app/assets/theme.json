@@ -1,0 +1,25 @@
+{
+  "name": "Neon",
+  "accent": "Cyber",
+  "accents": {
+    "Cyber": { "accent": "#00E5FF", "accent2": "#FF2E97", "dayAccent": "#007A94", "dayAccent2": "#C8006A", "hueLow": 188, "hueHigh": 322 },
+    "Acid":  { "accent": "#3DFFA2", "accent2": "#B26BFF", "dayAccent": "#007F55", "dayAccent2": "#7B35D9", "hueLow": 152, "hueHigh": 282 },
+    "Ember": { "accent": "#FFB020", "accent2": "#FF3B6B", "dayAccent": "#9A5A00", "dayAccent2": "#C81848", "hueLow": 40, "hueHigh": -12 }
+  },
+  "palettes": {
+    "night": { "light": false, "bg": "#05060A", "map": "#0A0D14", "surface": "#0C0F17", "surface2": "#121826", "line": "#1A2030", "text": "#E9EEF6", "muted": "#8A94A7", "soft": "#C4CCDA", "faint": "#5E687C", "gaugeLabel": "#7A8498", "tickOff": "#262E40", "dotOff": "#3A4256", "chip": "#05060AE6", "onAccent": "#05060A", "ok": "#3DFFA2" },
+    "dawn":  { "light": false, "bg": "#0B1220", "map": "#0F1828", "surface": "#121B2C", "surface2": "#192438", "line": "#243049", "text": "#EEF3FA", "muted": "#98A6BE", "soft": "#CBD5E6", "faint": "#66748E", "gaugeLabel": "#7A88A0", "tickOff": "#2A3650", "dotOff": "#3D4A64", "chip": "#0B1220E6", "onAccent": "#0B1220", "ok": "#3DFFA2" },
+    "day":   { "light": true,  "bg": "#EEF1F6", "map": "#E3E8EF", "surface": "#FFFFFF", "surface2": "#EDF0F5", "line": "#D6DCE6", "text": "#0E1320", "muted": "#566175", "soft": "#2B3446", "faint": "#6E788A", "gaugeLabel": "#5F6A7D", "tickOff": "#CDD4DF", "dotOff": "#B5BECC", "chip": "#FFFFFFE6", "onAccent": "#FFFFFF", "ok": "#0FA968" },
+    "dusk":  { "light": false, "bg": "#0F0A12", "map": "#140E18", "surface": "#18111D", "surface2": "#211827", "line": "#2E2236", "text": "#F4ECF3", "muted": "#A897AD", "soft": "#D9CAD9", "faint": "#6F6077", "gaugeLabel": "#857689", "tickOff": "#342839", "dotOff": "#4A3B51", "chip": "#0F0A12E6", "onAccent": "#0F0A12", "ok": "#3DFFA2" }
+  },
+  "gearBands": [10, 25, 40, 60],
+  "gearHysteresis": 3,
+  "modeThresholds": [40, 80],
+  "map": {
+    "tileUrl": "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+    "attribution": "© OpenStreetMap contributors"
+  },
+  "fallbackCity": { "name": "Lahore", "lat": 31.5204, "lon": 74.3587 },
+  "favourites": ["maps", "youtube", "spotify", "carplay"],
+  "brightnessByPhase": {}
+}

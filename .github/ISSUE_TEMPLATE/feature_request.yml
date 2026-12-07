@@ -1,0 +1,22 @@
+name: Feature request
+description: Suggest something the screen or the remote should do
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What would you like to do that you can't today?
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: How do you picture it working?
+  - type: textarea
+    id: hardware
+    attributes:
+      label: Anything about your head unit that matters?
+      description: For example, the screen size, or a vendor app it should work with
+  - type: markdown
+    attributes:
+      value: Accepted ideas get a spec in `docs/specs/` before any code. See CONTRIBUTING.md.

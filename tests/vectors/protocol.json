@@ -1,0 +1,15 @@
+{
+  "note": "Shared test vectors for the car-screen remote protocol. Derived independently with OpenSSL; the Java (unit) and Swift (phone) suites both assert against these values so the two implementations cannot drift. HKDF-SHA256 (RFC 5869): ikm=code, salt=screenId|phoneId, info, L=32. tag = HMAC-SHA256(key, signing).",
+  "version": "v1",
+  "code": "634027",
+  "screenId": "screen-ABC123",
+  "phoneId": "phone-XYZ789",
+  "salt": "screen-ABC123|phone-XYZ789",
+  "info": "carscreen-remote-v1",
+  "key_hex": "8b40a40e714a955e3f39f2bde656c0403f1545e676d6d3aaa936819125d1ce6d",
+  "commands": [
+    {"counter": 1, "action": "launch", "arg": "youtube", "signing": "v1|1|launch|youtube", "tag_hex": "00232d20088f3529415f6a3e3f0e1a7bc628bdd3d54111a4df165200307b1b4f"},
+    {"counter": 2, "action": "key", "arg": "next", "signing": "v1|2|key|next", "tag_hex": "554d9dc22b913fb3a4721f5909c8e59566bd70c5feec0cfa44a67821fd907b79"},
+    {"counter": 5, "action": "vol", "arg": "up", "signing": "v1|5|vol|up", "tag_hex": "8e8fdd2aa8144e911dca13b9ff213e5edef7e30fca49a3b36bf7671aff1e4591"}
+  ]
+}
