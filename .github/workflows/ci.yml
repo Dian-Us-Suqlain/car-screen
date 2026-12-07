@@ -49,7 +49,7 @@ jobs:
       # build.sh generates a throw-away key, so this proves the build, not a release.
       - name: Build APK
         run: ./build.sh
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: car-screen-apk
           path: build/out/*.apk
