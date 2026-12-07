@@ -42,9 +42,15 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
-      - uses: android-actions/setup-android@v3
+      # The Ubuntu runner ships the Android SDK. Use its newest sdkmanager directly:
+      # android-actions/setup-android@v3 fails installing the obsolete 'tools' package.
       - name: Install Android build-tools and platform
-        run: sdkmanager "build-tools;37.0.0" "platforms;android-30"
+        run: |
+          SDKMANAGER=$(ls -d "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | sort -V | tail -1)
+          (yes || true) | "$SDKMANAGER" --licenses > /dev/null
+          "$SDKMANAGER" "build-tools;37.0.0" "platforms;android-30" > /dev/null
+          echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> "$GITHUB_ENV"
+          ls "$ANDROID_HOME/build-tools"
       # The real signing key never leaves the owner's Mac. With no keystore/ in the checkout,
       # build.sh generates a throw-away key, so this proves the build, not a release.
       - name: Build APK
