@@ -1,0 +1,11 @@
+build/
+keystore
+keystore/
+private/
+.claude/
+.DS_Store
+*.apk
+*.keystore
+*.jks
+__pycache__/
+*.pyc

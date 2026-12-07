@@ -1,0 +1,121 @@
+# Car Screen
+
+[![CI](https://github.com/Dian-Us-Suqlain/car-screen/actions/workflows/ci.yml/badge.svg)](https://github.com/Dian-Us-Suqlain/car-screen/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
+A neon home screen for cheap Android car head units: a swipeable **Drive** and **Media** dashboard
+that follows the sun from night to dawn to day to dusk, plus a **web remote** a passenger can open on
+their phone. Plain Java views, no Gradle, no libraries, and under 80 MB of memory on a 2 GB unit.
+
+![Drive page, night theme](docs/screenshots/drive-night.png)
+
+> Location, map, Wi-Fi and Bluetooth names are blurred in every screenshot.
+
+## Themes
+
+The theme changes on its own with the sun's position (sunrise and sunset worked out on the unit
+from GPS, no network). Every colour comes from [`theme.json`](app/assets/theme.json).
+
+| | Drive | Media |
+|---|---|---|
+| **Night** | ![Drive, night](docs/screenshots/drive-night.png) | ![Media, night](docs/screenshots/media-night.png) |
+| **Dawn** | ![Drive, dawn](docs/screenshots/drive-dawn.png) | ![Media, dawn](docs/screenshots/media-dawn.png) |
+| **Day** | ![Drive, day](docs/screenshots/drive-day.png) | ![Media, day](docs/screenshots/media-day.png) |
+| **Dusk** | ![Drive, dusk](docs/screenshots/drive-dusk.png) | ![Media, dusk](docs/screenshots/media-dusk.png) |
+
+## Features
+
+**Drive page**
+- Live map (OpenStreetMap tiles) centred on the car, with the place name and GPS accuracy.
+- Speedometer from GPS speed, smoothed, with a "parked" state.
+- Estimated gear for a manual car, from road speed alone (there's no RPM signal).
+- Trip average, maximum speed and driving time.
+- Clock, date, and the next sunrise or sunset.
+- Weather from Open-Meteo: temperature, high and low, wind, humidity.
+- Wi-Fi and Bluetooth status.
+
+**Media page**
+- One tap to switch source: Bluetooth (phone), Spotify, YouTube or USB. Only installed sources show.
+- Now playing for any app that publishes a media session: title, artist, artwork, progress, controls,
+  shuffle and repeat.
+- A visualiser that reacts to the real audio, with a beat fallback.
+- Volume slider and sound presets (opens the unit's equaliser).
+
+**Web remote**
+
+<img src="docs/screenshots/remote.png" alt="Web remote on a phone" width="260" align="right">
+
+The launcher serves a small web page on port 8080. Join the phone's hotspot with the unit, open
+`http://<unit-ip>:8080`, and you can launch apps, control playback and change the volume. It has no
+pairing yet, so anyone on the same network can use it (see [SECURITY.md](SECURITY.md)).
+
+<br clear="right">
+
+## Hardware
+
+Built and tested on a generic 1280×720 Android 11 head unit (Rockchip RK3326, 2 GB RAM, no root).
+It should run on most Android 8+ units at that resolution. The layout scales from a 1280×720 design canvas.
+
+## Build and install
+
+You need JDK 17 and the Android SDK command-line tools with `build-tools;37.0.0` and
+`platforms;android-30`. There's no Gradle: `build.sh` calls the SDK tools directly
+(aapt2 → javac → d8 → zipalign → apksigner). That keeps the build small, fast and easy to read.
+
+```sh
+./test.sh                     # unit tests for the pure-Java core (no Android needed)
+./build.sh                    # builds build/out/car-launcher.apk
+adb install -r build/out/car-launcher.apk
+```
+
+Then press Home on the unit and pick **Car Screen** → **Always**. The unit's own home screen stays
+installed, and the launcher has a button to go back to it.
+
+- `JAVA_HOME` and `ANDROID_SDK_ROOT` override the default Homebrew paths.
+- The first build makes a signing key in `keystore/` (git-ignored). Keep it: Android only accepts an
+  update signed with the same key.
+- No adb? Run `python3 serve.py` and open `http://<mac-ip>:8000` in the unit's browser to download the APK.
+
+## Project layout
+
+```
+app/
+  AndroidManifest.xml
+  assets/            theme.json, fonts, the web remote page
+  res/drawable/      Lucide line icons as vector drawables
+  src/com/carscreen/launcher/
+    core/            pure Java, unit tested: maths, sun times, gear, trip, HTTP, theme
+    data/            Android data sources: location, place names, connectivity
+    page/            Drive, Media (and the Apps page, coming)
+    ui/              custom views: gauge, map, visualiser, pager, theme host
+tests/               AllTests.java + test vectors
+scripts/             icon generator, privacy check, screenshot blur
+docs/                specs, implementation plans, screenshots
+```
+
+## Roadmap
+
+- **Apps page:** favourite apps and the full app grid (plan step 04).
+- **Phone remote:** a full remote with now playing, trip and "send destination to car"
+  ([spec](docs/specs/phone-remote.md), awaiting approval).
+- Theme accents (Cyber, Acid, Ember) switchable on the unit.
+
+## Docs
+
+Every piece of work starts with a spec and a plan, kept in [`docs/`](docs):
+
+- Specs: [neon launcher UI](docs/specs/neon-launcher-ui.md) · [custom launcher](docs/specs/custom-launcher.md) ·
+  [phone remote](docs/specs/phone-remote.md) · [repo setup](docs/specs/repo-setup.md)
+- Plans: [neon launcher UI](docs/implementation/neon-launcher-ui/00-overview.md) ·
+  [repo setup](docs/implementation/repo-setup/00-overview.md)
+- [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md)
+
+## Credits
+
+Inter and Space Grotesk fonts (SIL OFL 1.1), Lucide icons (ISC), map data © OpenStreetMap
+contributors (ODbL), weather by Open-Meteo (CC BY 4.0). Details are in [THIRD_PARTY.md](THIRD_PARTY.md).
+Not affiliated with Apple, Google, Spotify or the head unit's maker. App names are their owners' trademarks.
+
+## License
+
+[MIT](LICENSE) © 2026 Dian Us Suqlain
