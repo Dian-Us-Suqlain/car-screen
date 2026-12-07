@@ -42,7 +42,7 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
-      - uses: android-actions/setup-android@v3
+      - uses: android-actions/setup-android@v4
       - name: Install Android build-tools and platform
         run: sdkmanager "build-tools;37.0.0" "platforms;android-30"
       # The real signing key never leaves the owner's Mac. With no keystore/ in the checkout,
