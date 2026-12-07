@@ -34,13 +34,24 @@ public final class PlaceNamer {
     private double lastLon = Double.NaN;
     private long lastAt;
     private volatile boolean busy;
+    /** Bumped by reset(): a lookup started before it is discarded when it finishes. */
+    private volatile int generation;
 
     public PlaceNamer(Context ctx, Listener listener) {
         this.geocoder = Geocoder.isPresent() ? new Geocoder(ctx, Locale.UK) : null;
         this.listener = listener;
     }
 
+    /** Forget the last position and any lookup in flight, so the next onPosition always runs (FAKE_PLACE). */
+    public void reset() {
+        generation++;
+        busy = false;
+        lastLat = Double.NaN;
+        lastLon = Double.NaN;
+    }
+
     public void onPosition(final double lat, final double lon) {
+        final int gen = generation;
         long now = System.currentTimeMillis();
         boolean first = Double.isNaN(lastLat);
         if (busy) {
@@ -53,7 +64,7 @@ public final class PlaceNamer {
         lastLon = lon;
         lastAt = now;
         if (geocoder == null) {
-            post(String.format(Locale.ROOT, "%.4f, %.4f", lat, lon), "");
+            post(String.format(Locale.ROOT, "%.4f, %.4f", lat, lon), "", gen);
             return;
         }
         busy = true;
@@ -75,16 +86,20 @@ public final class PlaceNamer {
                 if (street == null) {
                     street = String.format(Locale.ROOT, "%.4f, %.4f", lat, lon);
                 }
-                busy = false;
-                post(street, area);
+                if (gen == generation) {
+                    busy = false;
+                }
+                post(street, area, gen);
             }
         });
     }
 
-    private void post(final String street, final String area) {
+    private void post(final String street, final String area, final int gen) {
         main.post(new Runnable() {
             public void run() {
-                listener.onPlace(street, area);
+                if (gen == generation) {
+                    listener.onPlace(street, area);
+                }
             }
         });
     }

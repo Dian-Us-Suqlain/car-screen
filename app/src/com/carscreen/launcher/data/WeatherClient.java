@@ -41,6 +41,17 @@ public final class WeatherClient {
     private long lastAttempt;
     private long lastSuccess;
     private volatile boolean busy;
+    /** Bumped by reset(): a fetch started before it is discarded when it finishes. */
+    private volatile int generation;
+
+    /** Forget the last position and any fetch in flight, so the next onPosition fetches (FAKE_PLACE). */
+    public void reset() {
+        generation++;
+        busy = false;
+        lat = Double.NaN;
+        lon = Double.NaN;
+        lastAttempt = 0;
+    }
 
     public WeatherClient(Context ctx, String version, Listener listener) {
         this.prefs = ctx.getSharedPreferences("weather", Context.MODE_PRIVATE);
@@ -73,17 +84,21 @@ public final class WeatherClient {
     private void fetch(final double fLat, final double fLon) {
         busy = true;
         lastAttempt = System.currentTimeMillis();
+        final int gen = generation;
         bg.execute(new Runnable() {
             public void run() {
                 String body = get(HOST + Weather.query(fLat, fLon));
                 final Weather w = body == null ? null : Weather.parse(body);
                 final long at = System.currentTimeMillis();
-                if (w != null) {
+                if (w != null && gen == generation) {
                     prefs.edit().putString("json", body).putLong("at", at)
                             .putFloat("lat", (float) fLat).putFloat("lon", (float) fLon).apply();
                 }
                 main.post(new Runnable() {
                     public void run() {
+                        if (gen != generation) {
+                            return; // a reset (FAKE_PLACE) came after this fetch started
+                        }
                         busy = false;
                         if (w != null) {
                             lat = fLat;

@@ -345,7 +345,7 @@ public final class AppsPage extends FrameLayout implements ThemeHost.Listener, S
             this.big = big;
             this.more = e == null;
             setOrientation(VERTICAL);
-            setGravity(big ? Gravity.START : Gravity.CENTER_HORIZONTAL | Gravity.CENTER_VERTICAL);
+            setGravity(Gravity.CENTER); // icon and labels centred in every card and tile
             setPadding(big ? 18 : 8, big ? 18 : 0, big ? 18 : 8, big ? 18 : 0);
             bg.setCornerRadius(big ? 24 : 20);
             setBackground(bg);
@@ -367,10 +367,13 @@ public final class AppsPage extends FrameLayout implements ThemeHost.Listener, S
             name.setSingleLine(true);
             name.setEllipsize(TextUtils.TruncateAt.END);
             name.setText(more ? "More" : e.app.label);
+            name.setGravity(Gravity.CENTER);
             if (big) {
-                addView(new View(ctx), new LayoutParams(1, 0, 1f));
-                addView(name, new LayoutParams(-1, -2));
+                LayoutParams np = new LayoutParams(-1, -2);
+                np.topMargin = 12;
+                addView(name, np);
                 sub = text(ctx, 13, Fonts.inter(ctx.getAssets(), 400));
+                sub.setGravity(Gravity.CENTER);
                 sub.setSingleLine(true);
                 sub.setEllipsize(TextUtils.TruncateAt.END);
                 String s = SUBTITLES.get(e.key);
@@ -379,7 +382,6 @@ public final class AppsPage extends FrameLayout implements ThemeHost.Listener, S
                 sp.topMargin = 4;
                 addView(sub, sp);
             } else {
-                name.setGravity(Gravity.CENTER);
                 LayoutParams np = new LayoutParams(-1, -2);
                 np.topMargin = 10;
                 addView(name, np);

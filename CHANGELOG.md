@@ -6,6 +6,24 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+- **Apps page:** favourite cards, a grid of installed apps from `theme.json`, an All apps sheet, and
+  quick controls (brightness, volume, Wi-Fi, Bluetooth, night mode, screen off). Auto-dim per sun phase.
+- README: a before-and-after comparison with the unit's stock home screen.
+- Debug extra `FAKE_PLACE` ("lat,lon") pins the Drive page to a place, for screenshots that mustn't
+  show where the car really is.
+
+### Changed
+- README screenshots show Badshahi Mosque, Lahore, instead of a blurred map.
+- Favourite cards centre their icon and labels.
+
+### Fixed
+- Weather card: the details sat against the description instead of on the right edge, and the
+  temperature's "°" could disappear when the description was shorter than the temperature.
+
+### Removed
+- The old CarPlay-style home screen (replaced by the Apps page).
+
 ## [0.1.0] - 2026-12-07
 
 First public version.

@@ -155,6 +155,7 @@ public final class DrivePage extends FrameLayout implements ThemeHost.Listener, 
     private int sats = -1;
     private Weather weather;
     private boolean fakeDrive;
+    private boolean fakePlace;
     private double fakeSpeed;
     private double fakeTarget;
     private double fakeLat = Double.NaN;
@@ -318,7 +319,10 @@ public final class DrivePage extends FrameLayout implements ThemeHost.Listener, 
         wt.setOrientation(LinearLayout.VERTICAL);
         weatherTemp = text(ctx, 52, Fonts.grotesk(ctx.getAssets(), 600));
         weatherTemp.setText("--°");
-        wt.addView(weatherTemp);
+        weatherTemp.setIncludeFontPadding(false); // the big digits' font padding left a gap above the description
+        weatherTemp.setSingleLine(true);
+        // Its own width: as the column's width it wrapped "°" out of sight whenever the description was narrower.
+        wt.addView(weatherTemp, new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT));
         weatherDesc = text(ctx, 14, Fonts.inter(ctx.getAssets(), 400));
         weatherDesc.setText("Waiting for weather");
         weatherDesc.setSingleLine(true);
@@ -330,7 +334,10 @@ public final class DrivePage extends FrameLayout implements ThemeHost.Listener, 
         weatherMore.setGravity(Gravity.END);
         weatherMore.setLineSpacing(0, 1.35f);
         wr.addView(weatherMore, new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f));
-        weatherCard.addView(wr, margins(0, 12));
+        // Full card width, so the details sit on the right edge instead of crowding the description.
+        LinearLayout.LayoutParams wrl = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+        wrl.topMargin = 12;
+        weatherCard.addView(wr, wrl);
         right.addView(weatherCard, new LinearLayout.LayoutParams(RIGHT_W, LayoutParams.WRAP_CONTENT));
         right.addView(new View(ctx), new LinearLayout.LayoutParams(1, 0, 1f));
 
@@ -557,9 +564,25 @@ public final class DrivePage extends FrameLayout implements ThemeHost.Listener, 
 
     // ================================================================ data in
 
+    /**
+     * Debug, for screenshots that mustn't show where the unit really is: pins the map, place name,
+     * weather and sun times to this spot and ignores real GPS until the launcher restarts.
+     */
+    public void setFakePlace(double lat, double lon) {
+        fakePlace = true;
+        placeNamer.reset(); // their throttles would otherwise keep the name and weather of the real position
+        weatherClient.reset();
+        Location l = new Location("fake");
+        l.setLatitude(lat);
+        l.setLongitude(lon);
+        l.setAccuracy(4);
+        onSatellites(11, 18);
+        handleFix(l);
+    }
+
     @Override
     public void onFix(Location l) {
-        if (!fakeDrive) {
+        if (!fakeDrive && !fakePlace) {
             handleFix(l);
         }
     }
@@ -688,7 +711,7 @@ public final class DrivePage extends FrameLayout implements ThemeHost.Listener, 
             trip.sample(filter.target(now), now);
             updateStats(now);
             updateProgress();
-            if (filter.isStale(now) && map.hasPosition() && !fakeDrive) {
+            if (filter.isStale(now) && map.hasPosition() && !fakeDrive && !fakePlace) {
                 gpsPill.setText(sats > 0 ? "GPS · " + sats + " sats · no fix" : "GPS · searching");
             }
         }

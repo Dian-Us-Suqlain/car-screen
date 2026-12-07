@@ -3,13 +3,22 @@
 [![CI](https://github.com/Dian-Us-Suqlain/car-screen/actions/workflows/ci.yml/badge.svg)](https://github.com/Dian-Us-Suqlain/car-screen/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-A neon home screen for Android car head units: a swipeable **Drive** and **Media** dashboard
-that follows the sun from night to dawn to day to dusk, plus a **web remote** a passenger can open on
+A neon home screen for Android car head units: swipeable **Drive**, **Media** and **Apps** pages
+that follow the sun from night to dawn to day to dusk, plus a **web remote** a passenger can open on
 their phone. Plain Java views, no Gradle, no libraries, and under 80 MB of memory on a 2 GB unit.
 
-![Drive page, night theme](docs/screenshots/drive-night.png)
+## Before and after
 
-> Location, map, Wi-Fi and Bluetooth names are blurred in every screenshot.
+**Before:** the head unit's stock home screen, as it came from the factory.
+
+![The head unit's stock home screen](docs/screenshots/before-stock.png)
+
+**After:** Car Screen's Drive page on the same unit.
+
+![Car Screen's Drive page, night theme](docs/screenshots/drive-night.png)
+
+> The map shows Badshahi Mosque, Lahore (a debug pin, not the car's real position). Wi-Fi and
+> Bluetooth names are blurred in every screenshot.
 
 ## Themes
 

@@ -16,6 +16,9 @@ PRESETS = {
     # then the Wi-Fi network name and the Bluetooth device name in the connectivity card.
     # The map box covers the card's whole inside (map pixels run x 29-466, y to 582; measured).
     "drive": [(29, 72, 467, 583), (994, 484, 1200, 508), (994, 540, 1200, 564)],
+    # Drive page pinned to a public place with FAKE_PLACE (README shots): map and place stay sharp,
+    # only the Wi-Fi and Bluetooth names are hidden.
+    "drive-place": [(994, 484, 1200, 508), (994, 540, 1200, 564)],
     # Drive page now-playing bar text and artwork (use when something is playing).
     "drive-playing": [(40, 616, 340, 682)],
     # Media page: artwork, title, artist and album (use when something is playing).

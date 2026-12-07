@@ -46,6 +46,8 @@ public class MainActivity extends Activity {
     static final String EXTRA_THEME = "com.carscreen.launcher.THEME";
     /** Debug: `am start ... --ez com.carscreen.launcher.FAKE_DRIVE true` simulates a drive. */
     static final String EXTRA_FAKE_DRIVE = "com.carscreen.launcher.FAKE_DRIVE";
+    /** Debug: `--es com.carscreen.launcher.FAKE_PLACE "31.5880,74.3100"` pins the Drive page there (screenshots). */
+    static final String EXTRA_FAKE_PLACE = "com.carscreen.launcher.FAKE_PLACE";
 
     private static final int REQ_LOCATION = 1;
     private static final int REQ_AUDIO = 2;
@@ -202,6 +204,15 @@ public class MainActivity extends Activity {
         if (intent != null && intent.hasExtra(EXTRA_FAKE_DRIVE)) {
             drivePage.setFakeDrive(intent.getBooleanExtra(EXTRA_FAKE_DRIVE, false));
         }
+        String place = intent == null ? null : intent.getStringExtra(EXTRA_FAKE_PLACE);
+        if (place != null) {
+            String[] p = place.split(",");
+            try {
+                drivePage.setFakePlace(Double.parseDouble(p[0].trim()), Double.parseDouble(p[1].trim()));
+            } catch (RuntimeException e) {
+                android.util.Log.w("CarScreen", "FAKE_PLACE wants \"lat,lon\", got " + place);
+            }
+        }
     }
 
     private String versionName() {
@@ -255,7 +266,8 @@ public class MainActivity extends Activity {
         } else {
             allApps.hide();
             // Home pressed while the launcher is showing: back to the Drive page, like a phone launcher.
-            if (intent.getStringExtra(EXTRA_THEME) == null && !intent.hasExtra(EXTRA_FAKE_DRIVE)) {
+            if (intent.getStringExtra(EXTRA_THEME) == null && !intent.hasExtra(EXTRA_FAKE_DRIVE)
+                    && !intent.hasExtra(EXTRA_FAKE_PLACE)) {
                 pager.setPage(PAGE_DRIVE, true);
             }
         }
