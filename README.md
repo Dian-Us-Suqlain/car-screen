@@ -4,8 +4,8 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 A neon home screen for Android car head units: swipeable **Drive**, **Media** and **Apps** pages
-that follow the sun from night to dawn to day to dusk, plus a **web remote** a passenger can open on
-their phone. Plain Java views, no Gradle, no libraries, and under 80 MB of memory on a 2 GB unit.
+that follow the sun from night to dawn to day to dusk, plus a **phone remote** you pair once and keep on
+your Home Screen. Plain Java views, no Gradle, no libraries, and under 80 MB of memory on a 2 GB unit.
 
 ## Before and after
 
@@ -50,13 +50,16 @@ from GPS, no network). Every colour comes from [`theme.json`](app/assets/theme.j
 - A visualiser that reacts to the real audio, with a beat fallback.
 - Volume slider and sound presets (opens the unit's equaliser).
 
-**Web remote**
+**Phone remote**
 
-<img src="docs/screenshots/remote.png" alt="Web remote on a phone" width="260" align="right">
+<img src="docs/screenshots/remote.png" alt="Phone remote, Media tab" width="260" align="right">
 
-The launcher serves a small web page on port 8080. Join the phone's hotspot with the unit, open
-`http://<unit-ip>:8080`, and you can launch apps, control playback and change the volume. It has no
-pairing yet, so anyone on the same network can use it (see [SECURITY.md](SECURITY.md)).
+The launcher serves a web app on port 8080. Let the unit join your phone's hotspot, open the address
+the Apps page shows (or scan its QR code), add it to the Home Screen and pair it with a 6-digit code
+shown on the car. Then the phone has the car's now playing, volume and sources, a live Drive view,
+**Send to car** for Maps links and places, the car's apps, and screen controls (page, theme,
+brightness, screen off). Every command is signed; nothing on the network can control the car
+without pairing. See [the feature page](docs/features/phone-remote.md).
 
 <br clear="right">
 
@@ -90,12 +93,12 @@ installed, and the launcher has a button to go back to it.
 ```
 app/
   AndroidManifest.xml
-  assets/            theme.json, fonts, the web remote page
+  assets/            theme.json, fonts, the phone remote app (remote/)
   res/drawable/      Lucide line icons as vector drawables
   src/com/carscreen/launcher/
     core/            pure Java, unit tested: maths, sun times, gear, trip, HTTP, theme
     data/            Android data sources: location, place names, connectivity
-    page/            Drive, Media (and the Apps page, coming)
+    page/            Drive, Media, Apps pages; pairing card and phone remote sheet
     ui/              custom views: gauge, map, visualiser, pager, theme host
 tests/               AllTests.java + test vectors
 scripts/             icon generator, privacy check, screenshot blur
@@ -105,8 +108,6 @@ docs/                specs, implementation plans, screenshots
 ## Roadmap
 
 - **Polish and quality checks** for the neon UI (plan step 05).
-- **Phone remote:** a full remote with now playing, trip and "send destination to car"
-  ([spec](docs/specs/phone-remote.md)).
 - Theme accents (Cyber, Acid, Ember) switchable on the unit.
 - **After that** ([feasibility report](docs/specs/ideas-backlog.md)), in this order:
   - **Quick wins:** gear ranges, FM 106.2, back-cam tile, air quality, visualiser styles.
@@ -120,7 +121,9 @@ Every piece of work starts with a spec and a plan, kept in [`docs/`](docs):
 
 - Specs: [neon launcher UI](docs/specs/neon-launcher-ui.md) · [custom launcher](docs/specs/custom-launcher.md) ·
   [phone remote](docs/specs/phone-remote.md) · [repo setup](docs/specs/repo-setup.md)
+- Features: [phone remote](docs/features/phone-remote.md)
 - Plans: [neon launcher UI](docs/implementation/neon-launcher-ui/00-overview.md) ·
+  [phone remote](docs/implementation/phone-remote/00-overview.md) ·
   [repo setup](docs/implementation/repo-setup/00-overview.md)
 - [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md)
 
