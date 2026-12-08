@@ -101,6 +101,7 @@ public class MainActivity extends Activity {
         });
 
         themeHost = new ThemeHost(loadThemeSpec());
+        apps.setRadioDefault(themeHost.spec().radioDefault);
         controls = new SystemControls(this, themeHost);
         pager = new NeonPager(this);
         drivePage = new DrivePage(this, themeHost, nowPlaying, versionName(), new Runnable() {
@@ -115,6 +116,9 @@ public class MainActivity extends Activity {
         });
         appsPage = new AppsPage(this, themeHost, controls, new AppsPage.Host() {
             public void open(String key, AppLauncher.App app) {
+                if (apps.openRadioTuned(app)) {
+                    return;
+                }
                 Intent i = apps.intentForKey(key, app);
                 if (i == null) {
                     Toast.makeText(MainActivity.this, app.label + " isn't installed on this screen", Toast.LENGTH_SHORT).show();
@@ -186,7 +190,9 @@ public class MainActivity extends Activity {
         allApps = new AllAppsSheet(this, new AllAppsSheet.Host() {
             public void openApp(AppLauncher.App app) {
                 allApps.hide();
-                startSafely(apps.launchIntent(app), "Couldn't open " + app.label);
+                if (!apps.openRadioTuned(app)) {
+                    startSafely(apps.launchIntent(app), "Couldn't open " + app.label);
+                }
             }
 
             public void openStockScreen() {
@@ -372,6 +378,7 @@ public class MainActivity extends Activity {
         themeHost.recompute(true);
         askForLocation();
         resumed = true;
+        apps.noteLauncherInFront(true);
         watchMedia();
         drivePage.onResume();
         mediaPage.onResume();
@@ -389,6 +396,7 @@ public class MainActivity extends Activity {
         }
         controls.wake(); // "Screen off" only lasts while the launcher is in front
         resumed = false;
+        apps.noteLauncherInFront(false);
         watchMedia();
         drivePage.onPause();
         mediaPage.onPause();

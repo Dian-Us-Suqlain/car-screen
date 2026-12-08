@@ -7,6 +7,13 @@ All notable changes to this project are listed here. The format follows
 ## [Unreleased]
 
 ### Added
+- **Radio on FM 106.2:** the first Radio open of each drive (Apps page, All apps or the phone remote)
+  tunes the unit's radio to a default station, so it never starts on static. Later opens keep your
+  station. `radioDefault` in `theme.json` (`"off"` turns it off).
+- **Visualiser styles:** tap the Media page visualiser to switch between Bars, Wave, Droplets and Pulse;
+  the choice is kept.
+- **Air quality:** the weather card shows the US AQI with its category and EPA colour
+  (Open-Meteo air quality, Copernicus CAMS).
 - **Phone remote ("Car Remote"):** a Home Screen web app paired with a 6-digit code (QR code for the
   address on the car). Media with artwork, seek, shuffle and repeat; volume, mute and sources; a live
   Drive tab; **Send to car** for Google/Apple Maps links, coordinates and places; the car's apps;
@@ -20,6 +27,7 @@ All notable changes to this project are listed here. The format follows
   show where the car really is.
 
 ### Changed
+- Gear estimate ranges follow the owner's car: 2nd from 10 km/h, 3rd from 30, 4th from 50, 5th from 86.
 - README screenshots show Badshahi Mosque, Lahore, instead of a blurred map.
 - Favourite cards centre their icon and labels.
 

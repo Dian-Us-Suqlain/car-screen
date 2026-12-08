@@ -2,7 +2,7 @@ package com.carscreen.launcher.core;
 
 /**
  * Estimates the gear of a manual car from road speed alone (there is no RPM signal). Bands come from
- * the theme: with {10, 25, 40, 60}, 1st is below 10 km/h, 2nd 10–25, 3rd 25–40, 4th 40–60, 5th
+ * the theme: with {10, 30, 50, 86}, 1st is below 10 km/h, 2nd 10–30, 3rd 30–50, 4th 50–86, 5th
  * above. Up-shifts happen at the band edge; down-shifts only once the speed is `hysteresis` km/h
  * below it, so cruising at 25 doesn't flicker between 2nd and 3rd. 0 km/h is neutral.
  */

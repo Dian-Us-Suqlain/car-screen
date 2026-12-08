@@ -37,18 +37,26 @@ from GPS, no network). Every colour comes from [`theme.json`](app/assets/theme.j
 **Drive page**
 - Live map (OpenStreetMap tiles) centred on the car, with the place name and GPS accuracy.
 - Speedometer from GPS speed, smoothed, with a "parked" state.
-- Estimated gear for a manual car, from road speed alone (there's no RPM signal).
+- Estimated gear for a manual car, from road speed alone (there's no RPM signal): N when stopped, 1st up to 10 km/h,
+  then 2nd from 10, 3rd from 30, 4th from 50 and 5th from 86 (`gearBands` in `theme.json`).
 - Trip average, maximum speed and driving time.
 - Clock, date, and the next sunrise or sunset.
-- Weather from Open-Meteo: temperature, high and low, wind, humidity.
+- Weather from Open-Meteo: temperature, high and low, wind, humidity, and the US air quality index
+  ("AQI 166 · Unhealthy", with the EPA colour).
 - Wi-Fi and Bluetooth status.
 
 **Media page**
 - One tap to switch source: Bluetooth (phone), Spotify, YouTube or USB. Only installed sources show.
 - Now playing for any app that publishes a media session: title, artist, artwork, progress, controls,
   shuffle and repeat.
-- A visualiser that reacts to the real audio, with a beat fallback.
+- A visualiser that reacts to the real audio, with a beat fallback. Tap it to switch style: Bars,
+  Wave, Droplets or Pulse.
 - Volume slider and sound presets (opens the unit's equaliser).
+
+**Apps page**
+- The first Radio open of each drive tunes to FM 106.2, so the radio never starts on static
+  (`radioDefault` in `theme.json`; `"off"` turns it off). Later opens keep your station.
+  See [quick wins](docs/features/quick-wins.md).
 
 **Phone remote**
 
@@ -107,13 +115,13 @@ docs/                specs, implementation plans, screenshots
 
 ## Roadmap
 
-- **Polish and quality checks** for the neon UI (plan step 05).
-- Theme accents (Cyber, Acid, Ember) switchable on the unit.
-- **After that** ([feasibility report](docs/specs/ideas-backlog.md)), in this order:
-  - **Quick wins:** gear ranges, FM 106.2, back-cam tile, air quality, visualiser styles.
+- Done: **quick wins** ([feature page](docs/features/quick-wins.md)): gear ranges, FM 106.2, air quality,
+  visualiser styles.
+- Next, from the [feasibility report](docs/specs/ideas-backlog.md), in this order:
   - **Daily use:** namaz times, startup greeting, destination prompt, journeys, todos, news.
   - **Map layers:** traffic signals, aircraft, camera spots, offline cache.
   - **Look and feel:** weather themes, more themes, sports mode, games.
+- Later: polish and quality checks for the neon UI (plan step 05), theme accents switchable on the unit.
 
 ## Docs
 
@@ -130,7 +138,7 @@ Every piece of work starts with a spec and a plan, kept in [`docs/`](docs):
 ## Credits
 
 Inter and Space Grotesk fonts (SIL OFL 1.1), Lucide icons (ISC), map data © OpenStreetMap
-contributors (ODbL), weather by Open-Meteo (CC BY 4.0). Details are in [THIRD_PARTY.md](THIRD_PARTY.md).
+contributors (ODbL), weather by Open-Meteo, air quality by Open-Meteo from Copernicus CAMS (both CC BY 4.0). Details are in [THIRD_PARTY.md](THIRD_PARTY.md).
 Not affiliated with Apple, Google, Spotify or the head unit's maker. App names are their owners' trademarks.
 
 ## License

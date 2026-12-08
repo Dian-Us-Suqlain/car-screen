@@ -9,6 +9,7 @@ Car Screen's own code is MIT-licensed (see [LICENSE](LICENSE)). It bundles or us
 | **Lucide** icons | `app/res/drawable/ic_l_*.xml`, `scripts/icons.json` | ISC | © Lucide Contributors; converted to Android vector drawables by `scripts/icons-to-vectors.py` |
 | **OpenStreetMap** map tiles | fetched at runtime from `tile.openstreetmap.org` | Map data: ODbL | "© OpenStreetMap contributors" is shown on the map. Heavy use should point `theme.json` → `map.tileUrl` at your own tile server ([tile usage policy](https://operations.osmfoundation.org/policies/tiles/)). |
 | **Open-Meteo** weather | fetched at runtime from `api.open-meteo.com` | Data: CC BY 4.0 | Free API for non-commercial use ([terms](https://open-meteo.com/en/terms)). Credited on the weather card. |
+| **Open-Meteo** air quality (US AQI) | fetched at runtime from `air-quality-api.open-meteo.com` | Data: CC BY 4.0 | Model data from the Copernicus Atmosphere Monitoring Service (CAMS), via Open-Meteo. Credited in the About sheet. |
 
 No brand logos are bundled. Streaming sources use generic Lucide glyphs, and the launcher shows each
 installed app's own icon from the system. App and brand names are trademarks of their owners.

@@ -3,13 +3,18 @@ package com.carscreen.launcher;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.graphics.drawable.Drawable;
 import android.net.Uri;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.SystemClock;
 import android.provider.Settings;
 
+import com.carscreen.launcher.core.DriveSession;
+import com.carscreen.launcher.core.RadioTune;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -241,6 +246,91 @@ public final class AppLauncher {
             return fallback;
         }
         return null;
+    }
+
+    // ---------------------------------------------------------------- radio on its default station
+
+    private static final long RADIO_FALLBACK_MS = 1500;
+    private DriveSession drive; // created on first use, from the saved state
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private volatile RadioTune radioDefault;
+    private volatile int launcherPauses;
+    private volatile boolean launcherInFront;
+
+    /** From theme.json's "radioDefault"; null turns the retune off. */
+    public void setRadioDefault(RadioTune tune) {
+        radioDefault = tune;
+    }
+
+    /** The launcher calls this from onResume and onPause, so a pending fallback can tell what happened. */
+    public void noteLauncherInFront(boolean inFront) {
+        launcherInFront = inFront;
+        if (!inFront) {
+            launcherPauses++;
+        }
+    }
+
+    /**
+     * True on the first radio open of each drive. The state is kept in prefs, so a launcher restart in
+     * the middle of a drive (Android reclaiming memory) isn't taken for a new drive.
+     */
+    private synchronized boolean firstRadioOpen() {
+        SharedPreferences prefs = ctx.getSharedPreferences("radio", Context.MODE_PRIVATE);
+        if (drive == null) {
+            drive = new DriveSession(prefs.getLong("lastSleepMs", -1));
+        }
+        boolean first = drive.takeFirstOpen(SystemClock.elapsedRealtime(), SystemClock.uptimeMillis());
+        prefs.edit().putLong("lastSleepMs", drive.lastSleepMs()).apply();
+        return first;
+    }
+
+    private synchronized void giveBackFirstOpen() {
+        drive.giveBack();
+        ctx.getSharedPreferences("radio", Context.MODE_PRIVATE).edit().putLong("lastSleepMs", drive.lastSleepMs()).apply();
+    }
+
+    /**
+     * On the first radio open of each drive, opens the radio through its tune command (it starts playing
+     * the default station and shows its screen) and returns true; the caller then skips its own launch.
+     * Otherwise returns false. If the launcher was in front, the plain launch intent follows 1.5 s later
+     * unless the launcher has gone to the background meanwhile (the radio came up), so a broken vendor
+     * command still opens the radio (just not retuned). From the phone remote with the launcher in the
+     * background there's no such signal, so there's no fallback: it could cover an app you've switched to.
+     */
+    public boolean openRadioTuned(final App app) {
+        final RadioTune tune = radioDefault;
+        if (app == null || tune == null || !RadioTune.PACKAGE.equals(app.pkg) || !firstRadioOpen()) {
+            return false;
+        }
+        Intent cmd = new Intent(RadioTune.ACTION)
+                .setPackage(RadioTune.PACKAGE)
+                .putExtra(RadioTune.EXTRA_ACTION, RadioTune.PLAY)
+                .putExtra(RadioTune.EXTRA_TYPE, tune.band)
+                .putExtra(RadioTune.EXTRA_FREQUENCY, tune.khz);
+        try {
+            ctx.sendBroadcast(cmd);
+        } catch (RuntimeException e) {
+            giveBackFirstOpen(); // the next open tries again
+            return false;
+        }
+        android.util.Log.i("CarScreen", "radio: first open this drive, tuning to " + tune);
+        if (!launcherInFront) {
+            return true;
+        }
+        final int pausesAtSend = launcherPauses;
+        main.postDelayed(new Runnable() {
+            public void run() {
+                if (launcherPauses != pausesAtSend) {
+                    return; // the radio came to the front (and maybe you've already left it)
+                }
+                try {
+                    ctx.startActivity(launchIntent(app));
+                } catch (RuntimeException e) {
+                    android.util.Log.w("CarScreen", "radio: fallback launch failed", e);
+                }
+            }
+        }, RADIO_FALLBACK_MS);
+        return true;
     }
 
     /** The unit's original home screen, so the owner can always get back to it. */

@@ -32,6 +32,10 @@ import com.carscreen.launcher.core.Palette;
 import com.carscreen.launcher.core.SunTimes;
 import com.carscreen.launcher.core.ThemePhase;
 import com.carscreen.launcher.core.ThemeSpec;
+import com.carscreen.launcher.core.RadioTune;
+import com.carscreen.launcher.core.DriveSession;
+import com.carscreen.launcher.core.VizGeometry;
+import com.carscreen.launcher.core.AirQuality;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -81,6 +85,10 @@ public final class AllTests {
         colors();
         themeSpec();
         gear();
+        gearOwnerBands();
+        radio();
+        vizGeometry();
+        airQuality();
         speed();
         trip();
         spectrum();
@@ -308,7 +316,7 @@ public final class AllTests {
     private static void themeSpec() throws IOException {
         ThemeSpec d = ThemeSpec.defaults();
         check("Cyber".equals(d.accentName) && d.accents.size() == 3 && d.warning == null, "spec: defaults Cyber + 3 accents");
-        check(java.util.Arrays.equals(d.gearBands, new int[]{10, 25, 40, 60}) && d.gearHysteresis == 3, "spec: default gear bands");
+        check(java.util.Arrays.equals(d.gearBands, new int[]{10, 30, 50, 86}) && d.gearHysteresis == 3, "spec: default gear bands (owner: 10/30/50/86)");
         String file = new String(Files.readAllBytes(Paths.get("app/assets/theme.json")), StandardCharsets.UTF_8);
         ThemeSpec f = ThemeSpec.parse(file);
         boolean same = f.warning == null;
@@ -343,6 +351,188 @@ public final class AllTests {
     }
 
     // ---------------------------------------------------------------- drive page logic
+
+    /** The owner's bands (quick wins #1): 2nd from 10, 3rd from 30, 4th from 50, 5th from 86. */
+    private static void gearOwnerBands() {
+        GearEstimator g = new GearEstimator(ThemeSpec.defaults().gearBands, 3);
+        check(g.rawGear(0) == 0 && g.rawGear(9.9) == 1 && g.rawGear(10) == 2 && g.rawGear(29.9) == 2 && g.rawGear(30) == 3
+                && g.rawGear(49.9) == 3 && g.rawGear(50) == 4 && g.rawGear(85.9) == 4 && g.rawGear(86) == 5,
+                "gear (owner): band edges 10/30/50/86");
+        // Down-shifts only below the band's lower edge minus 3 km/h.
+        check(g.update(0) == 0 && g.update(40) == 3 && g.update(86) == 5 && g.update(84) == 5 && g.update(83) == 5
+                && g.update(82.9) == 4 && g.update(47) == 4 && g.update(46.9) == 3 && g.update(26.9) == 2 && g.update(0) == 0,
+                "gear (owner): up at the edge, down 3 km/h below it");
+        GearEstimator h = new GearEstimator(ThemeSpec.defaults().gearBands, 3);
+        h.update(60);
+        check(h.gear() == 4 && h.shiftHint(82, true) && h.shiftHint(85.9, true) && !h.shiftHint(81.9, true),
+                "gear (owner): SHIFT hint from 82 km/h in 4th");
+        h.update(90);
+        check(h.gear() == 5 && !h.shiftHint(90, true), "gear (owner): no hint in 5th");
+    }
+
+    /** Quick wins #2: the radio's default station and the first-open-per-drive rule. */
+    private static void radio() throws IOException {
+        RadioTune fm = RadioTune.parse("FM 106.2");
+        check(fm != null && "FM".equals(fm.band) && fm.khz == 106200, "radio: FM 106.2 is 106200 kHz (not 10620 or 1062)");
+        check("FM 106.2".equals(fm.toString()), "radio: prints back as FM 106.2");
+        RadioTune loose = RadioTune.parse("  fm   106.20 ");
+        check(loose != null && loose.khz == 106200, "radio: any case and spacing");
+        check(RadioTune.parse("FM 98").khz == 98000, "radio: whole MHz");
+        check(RadioTune.parse("FM 87.5").khz == 87500 && RadioTune.parse("FM 108.0").khz == 108000, "radio: FM band edges accepted");
+        check(RadioTune.parse("FM 87.4") == null && RadioTune.parse("FM 108.1") == null, "radio: off the FM band rejected");
+        RadioTune am = RadioTune.parse("AM 999");
+        check(am != null && "AM".equals(am.band) && am.khz == 999 && "AM 999".equals(am.toString()), "radio: AM in kHz");
+        check(RadioTune.parse("AM 500") == null && RadioTune.parse("AM 1700") == null, "radio: off the AM band rejected");
+        check(RadioTune.parse(null) == null && RadioTune.parse("") == null && RadioTune.parse("FM") == null
+                && RadioTune.parse("FM abc") == null && RadioTune.parse("SW 9.5") == null && RadioTune.parse("FM 106.2 x") == null
+                && RadioTune.parse("FM NaN") == null && RadioTune.parse("FM Infinity") == null, "radio: junk is rejected");
+        check("com.imotor.radio.data".equals(RadioTune.ACTION) && "com.imotor.fmam".equals(RadioTune.PACKAGE)
+                && "frequency".equals(RadioTune.EXTRA_FREQUENCY), "radio: the unit's command (action, package, extra)");
+
+        long min = 60_000;
+        DriveSession d = new DriveSession(-1);
+        check(d.takeFirstOpen(10 * min, 5 * min), "drive: the first open with nothing saved is first");
+        check(!d.takeFirstOpen(11 * min, 6 * min), "drive: no sleep since, not first");
+        check(!d.takeFirstOpen(13 * min, 7 * min), "drive: a 1 minute sleep isn't a new drive");
+        check(d.takeFirstOpen(16 * min, 8 * min), "drive: a 2 minute sleep is a new drive");
+        check(!d.takeFirstOpen(17 * min, 9 * min), "drive: later opens in that drive aren't first");
+        DriveSession restarted = new DriveSession(d.lastSleepMs());
+        check(!restarted.takeFirstOpen(18 * min, 10 * min), "drive: a launcher restart mid-drive (saved state) isn't a new drive");
+        check(d.takeFirstOpen(17 * min + 600 * min, 10 * min), "drive: a night off is a new drive");
+        check(d.takeFirstOpen(5 * min, 5 * min), "drive: a reboot (sleep total back to 0) is a new drive, no crash");
+        DriveSession g = new DriveSession(-1);
+        g.takeFirstOpen(10 * min, 5 * min);
+        g.takeFirstOpen(16 * min, 8 * min); // first of a new drive…
+        g.giveBack(); // …but the tune couldn't be sent
+        check(g.takeFirstOpen(16 * min + 1000, 8 * min + 1000), "drive: a first open given back counts again on the next open");
+
+        check(ThemeSpec.defaults().radioDefault != null && ThemeSpec.defaults().radioDefault.khz == 106200, "spec: radio default FM 106.2");
+        String file = new String(Files.readAllBytes(Paths.get("app/assets/theme.json")), StandardCharsets.UTF_8);
+        check(ThemeSpec.parse(file).radioDefault.khz == 106200, "spec: theme.json radioDefault is FM 106.2");
+        check(ThemeSpec.parse("{\"radioDefault\": \"FM 98.0\"}").radioDefault.khz == 98000, "spec: radioDefault from JSON");
+        check(ThemeSpec.parse("{\"radioDefault\": \"\"}").radioDefault == null && ThemeSpec.parse("{\"radioDefault\": null}").radioDefault == null
+                && ThemeSpec.parse("{\"radioDefault\": \"Off\"}").radioDefault == null, "spec: radioDefault \"\", null or \"off\" turns it off");
+        ThemeSpec badStation = ThemeSpec.parse("{\"radioDefault\": \"FM 300\"}");
+        ThemeSpec badType = ThemeSpec.parse("{\"radioDefault\": 106.2}");
+        check(badStation.radioDefault.khz == 106200 && badType.radioDefault.khz == 106200
+                && badStation.warning != null && badStation.warning.contains("radioDefault") && badType.warning != null,
+                "spec: an unreadable radioDefault keeps FM 106.2 and says why");
+        check(ThemeSpec.parse("{\"radioDefault\": \"FM 98\"}").warning == null, "spec: a good radioDefault gives no warning");
+    }
+
+    /** Quick wins #3: visualiser styles. */
+    private static void vizGeometry() {
+        VizGeometry.Style s = VizGeometry.Style.BARS;
+        check(s.next() == VizGeometry.Style.WAVE && s.next().next() == VizGeometry.Style.DROPLETS
+                && s.next().next().next() == VizGeometry.Style.PULSE && VizGeometry.Style.PULSE.next() == VizGeometry.Style.BARS,
+                "viz: tapping cycles Bars → Wave → Droplets → Pulse → Bars");
+        check(VizGeometry.Style.parse("WAVE") == VizGeometry.Style.WAVE && VizGeometry.Style.parse(" pulse ") == VizGeometry.Style.PULSE
+                && VizGeometry.Style.parse(null) == VizGeometry.Style.BARS && VizGeometry.Style.parse("Disco") == VizGeometry.Style.BARS,
+                "viz: saved style parses; junk is Bars");
+        check("Droplets".equals(VizGeometry.Style.DROPLETS.label), "viz: style labels");
+
+        float[] levels = new float[Spectrum.BARS];
+        levels[0] = 1f;
+        levels[10] = 0.5f;
+        levels[63] = 2f; // above 1 is clamped
+        float[] out = new float[2 * Spectrum.BARS];
+        VizGeometry.wavePoints(levels, 10, 1210, 75, 70, out);
+        check(near(out[0], 10, 1e-4) && near(out[126], 1210, 1e-4), "viz: wave spans the strip edge to edge");
+        check(near(out[1], 5, 1e-4) && near(out[127], 5, 1e-4), "viz: a full level reaches the top (and is clamped)");
+        check(near(out[21], 75 - 35, 1e-4), "viz: half a level is half way up");
+        check(near(out[3], 75 - Spectrum.FLOOR * 70, 1e-4), "viz: silence sits on the floor line, not nothing");
+        float[] again = out;
+        VizGeometry.wavePoints(levels, 10, 1210, 75, 70, out);
+        check(again == out, "viz: wave writes into the caller's array (no allocation)");
+
+        int floats = VizGeometry.wavePolylineFloats(64, 6);
+        float[] line = new float[2 * floats];
+        VizGeometry.wavePoints(levels, 10, 1210, 75, 70, out);
+        int end = VizGeometry.wavePolyline(out, 6, 75, false, line, 0);
+        check(end == floats && near(line[0], 10, 1e-4) && near(line[floats - 2], 1210, 1e-3) && near(line[floats - 1], out[127], 1e-3),
+                "viz: the wave runs from the first point to the last");
+        float maxGap = 0;
+        for (int k = 2; k < floats; k += 2) {
+            maxGap = Math.max(maxGap, line[k] - line[k - 2]);
+        }
+        check(maxGap > 0 && maxGap < 4, "viz: wave dots under 4 px apart (4 px dots read as a line)");
+        check(near(line[12], out[2], 1e-3) && near(line[13], out[3], 1e-3), "viz: the smooth curve passes through each point");
+        int end2 = VizGeometry.wavePolyline(out, 6, 75, true, line, end);
+        check(end2 == 2 * floats && near(line[end + 1], 150 - out[1], 1e-3), "viz: the lower half mirrors the upper about the centre line");
+
+        float[] seg = new float[4];
+        VizGeometry.lensBar(31, 64, true, 640, 75, 384, 22, 40, seg);
+        check(seg[3] < seg[1] && Math.abs(seg[2] - seg[0]) < 2, "viz: pulse bars in the middle of the top point straight up");
+        VizGeometry.lensBar(32, 64, false, 640, 75, 384, 22, 40, seg);
+        check(seg[3] > seg[1], "viz: bottom-half bars point down");
+        VizGeometry.lensBar(0, 64, true, 640, 75, 384, 22, 40, seg);
+        check(seg[2] < seg[0], "viz: bars at the left end lean outwards (left)");
+        float firstX = 0;
+        float gapMin = Float.MAX_VALUE;
+        float gapMax = 0;
+        boolean inside = true;
+        for (int i = 0; i < 64; i++) {
+            for (int h = 0; h < 2; h++) {
+                VizGeometry.lensBar(i, 64, h == 0, 640, 75, 1280 * 0.30f * 1.12f, 22 * 1.12f, 75 - 22 * 1.12f - 4, seg);
+                inside &= seg[3] >= 0 && seg[3] <= 150 && seg[2] >= 0 && seg[2] <= 1280;
+            }
+            if (i > 0) {
+                gapMin = Math.min(gapMin, seg[0] - firstX);
+                gapMax = Math.max(gapMax, seg[0] - firstX);
+            }
+            firstX = seg[0];
+        }
+        check(inside, "viz: the largest pulse stays inside the 1280×150 strip");
+        check(gapMax - gapMin < 0.01f, "viz: pulse bars are evenly spaced across the width (no crowding at the ends)");
+
+        VizGeometry.PeakHold ph = new VizGeometry.PeakHold(2);
+        float[] lv = {0.8f, 0.2f};
+        check(!ph.update(lv, 0) && near(ph.peaks[0], 0.8f, 1e-6), "viz: peaks start at the level");
+        lv[0] = 0.1f;
+        check(ph.update(lv, 200) && near(ph.peaks[0], 0.8f, 1e-6), "viz: a peak holds for 300 ms");
+        ph.update(lv, 300);
+        ph.update(lv, 500);
+        check(near(ph.peaks[0], 0.8f - 0.3f, 1e-4), "viz: then falls 1.5 per second");
+        ph.update(lv, 5000);
+        check(near(ph.peaks[0], 0.1f, 1e-6) && !ph.update(lv, 5033), "viz: never below the level; idle once settled");
+        lv[1] = -1f;
+        ph.update(lv, 6000);
+        check(ph.peaks[1] >= 0, "viz: never below 0");
+        ph.update(new float[]{0.9f, 0.9f}, 7000);
+        ph.reset(new float[]{0.2f, 0.3f});
+        check(near(ph.peaks[0], 0.2f, 1e-6) && near(ph.peaks[1], 0.3f, 1e-6) && !ph.update(new float[]{0.2f, 0.3f}, 90_000),
+                "viz: switching to Droplets starts the peaks at the live levels (no stale dots)");
+    }
+
+    /** Quick wins #7: US AQI from Open-Meteo. */
+    private static void airQuality() {
+        check("/v1/air-quality?latitude=31.520&longitude=74.359&current=us_aqi&timezone=auto"
+                .equals(AirQuality.query(31.5204, 74.3587)), "aqi: query asks only for us_aqi");
+        // The real answer for Lahore on 2026-12-08 (trimmed to what matters).
+        String real = "{\"latitude\":31.5,\"longitude\":74.40001,\"timezone\":\"Asia/Karachi\","
+                + "\"current_units\":{\"time\":\"iso8601\",\"interval\":\"seconds\",\"us_aqi\":\"USAQI\"},"
+                + "\"current\":{\"time\":\"2026-12-08T22:00\",\"interval\":3600,\"us_aqi\":166}}";
+        AirQuality a = AirQuality.parse(real);
+        check(a != null && a.usAqi == 166 && "AQI 166 · Unhealthy".equals(a.text()), "aqi: real Lahore reading → AQI 166 · Unhealthy");
+        check(AirQuality.parse("{\"current\":{\"us_aqi\":42.6}}").usAqi == 43, "aqi: rounds to a whole number");
+        check(AirQuality.parse("{\"latitude\":31.5}") == null && AirQuality.parse("{\"current\":{}}") == null
+                && AirQuality.parse("{\"current\":{\"us_aqi\":\"166\"}}") == null && AirQuality.parse("{\"current\":{\"us_aqi\":-1}}") == null
+                && AirQuality.parse("{\"current\":{\"us_aqi\":null}}") == null && AirQuality.parse("") == null
+                && AirQuality.parse("[1,2]") == null && AirQuality.parse("{ nope") == null,
+                "aqi: missing, string, negative, null, empty and junk give no reading");
+        int[] edges = {0, 50, 51, 100, 101, 150, 151, 200, 201, 300, 301, 500};
+        int[] cats = {0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5};
+        boolean ok = true;
+        for (int i = 0; i < edges.length; i++) {
+            ok &= AirQuality.category(edges[i]) == cats[i];
+        }
+        check(ok, "aqi: US EPA category edges 50/51, 100/101, 150/151, 200/201, 300/301");
+        check("Good".equals(AirQuality.label(50)) && "Moderate".equals(AirQuality.label(51))
+                && "Unhealthy for some".equals(AirQuality.label(101)) && "Very unhealthy".equals(AirQuality.label(201))
+                && "Hazardous".equals(AirQuality.label(999)), "aqi: labels");
+        check(AirQuality.color(10) == 0xFF00E400 && AirQuality.color(166) == 0xFFFF0000 && AirQuality.color(400) == 0xFF7E0023,
+                "aqi: EPA colours");
+    }
 
     private static void gear() {
         GearEstimator g = new GearEstimator(new int[]{10, 25, 40, 60}, 3);

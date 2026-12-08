@@ -290,6 +290,9 @@ final class RemoteHost implements RemoteHub.Host, RemoteActions.Car {
     @Override
     public boolean launch(String key) {
         AppLauncher.App app = apps.findKey(key);
+        if (app != null && canStartApps() && apps.openRadioTuned(app)) {
+            return true;
+        }
         Intent i = app == null ? null : apps.intentForKey(key, app);
         return i != null && canStartApps() && start(i);
     }

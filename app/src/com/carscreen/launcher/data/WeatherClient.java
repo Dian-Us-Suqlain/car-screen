@@ -5,6 +5,7 @@ import android.content.SharedPreferences;
 import android.os.Handler;
 import android.os.Looper;
 
+import com.carscreen.launcher.core.AirQuality;
 import com.carscreen.launcher.core.MapMath;
 import com.carscreen.launcher.core.Weather;
 
@@ -24,6 +25,12 @@ public final class WeatherClient {
 
     public interface Listener {
         void onWeather(Weather w, long fetchedAtMs);
+
+        /**
+         * The US AQI where the weather was fetched; fetched right after it, cached the same way. Null when
+         * the weather for a place came but its AQI didn't, so an older reading for another place is dropped.
+         */
+        void onAirQuality(AirQuality a, long fetchedAtMs);
     }
 
     private static final String HOST = "https://api.open-meteo.com";
@@ -68,6 +75,13 @@ public final class WeatherClient {
                 listener.onWeather(w, at);
             }
         }
+        String aqiCached = prefs.getString("aqi_json", null);
+        if (aqiCached != null) {
+            AirQuality a = AirQuality.parse(aqiCached);
+            if (a != null) {
+                listener.onAirQuality(a, prefs.getLong("aqi_at", 0));
+            }
+        }
     }
 
     /** Call with every position (cheap); it decides when to fetch. */
@@ -105,6 +119,29 @@ public final class WeatherClient {
                             lon = fLon;
                             lastSuccess = at;
                             listener.onWeather(w, at);
+                        }
+                    }
+                });
+                // Air quality rides on a successful weather fetch, after the weather is already shown.
+                // If it fails, the old reading is dropped (it may be for another place); the weather stays.
+                if (w == null || gen != generation) {
+                    return;
+                }
+                String aqiBody = get(AirQuality.HOST + AirQuality.query(fLat, fLon));
+                final AirQuality aq = aqiBody == null ? null : AirQuality.parse(aqiBody);
+                final long aqAt = aq == null ? 0 : System.currentTimeMillis();
+                if (gen != generation) {
+                    return;
+                }
+                if (aq == null) {
+                    prefs.edit().remove("aqi_json").remove("aqi_at").apply();
+                } else {
+                    prefs.edit().putString("aqi_json", aqiBody).putLong("aqi_at", aqAt).apply();
+                }
+                main.post(new Runnable() {
+                    public void run() {
+                        if (gen == generation) {
+                            listener.onAirQuality(aq, aqAt);
                         }
                     }
                 });

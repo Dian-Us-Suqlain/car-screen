@@ -23,7 +23,8 @@ Only the latest `main` is supported. There are no release branches yet.
   hotspot, with its password. A password-authenticated exchange (PAKE) would close this and is the
   planned fix if the remote is ever used on shared Wi-Fi. Details: [phone remote](docs/features/phone-remote.md).
 - The launcher fetches map tiles and weather over HTTPS. Tile requests show OpenStreetMap which area
-  the map is showing. The weather request sends Open-Meteo the car's position rounded to three
-  decimal places (about 100 m). The launcher itself sends nothing else off the unit. Place names
+  the map is showing. The weather and air quality requests send Open-Meteo the car's position
+  rounded to three decimal places (about 100 m), together about every 30 minutes or 10 km. The
+  launcher itself sends nothing else off the unit. Place names
   come from Android's own `Geocoder`.
 - Builds from CI are signed with a throw-away key. Install builds you made yourself, or keep using one key.

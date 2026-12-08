@@ -57,6 +57,8 @@ public final class ThemeSpec {
     public final List<String> appGrid;
     /** Optional screen brightness (0..100) per phase; empty = don't touch brightness. */
     public final Map<ThemePhase, Integer> brightnessByPhase;
+    /** Station the radio is tuned to on its first open from the launcher each drive; null = off ("" in theme.json). */
+    public final RadioTune radioDefault;
     /** Non-null when the file had a problem; the defaults were used for the broken parts. */
     public final String warning;
 
@@ -75,6 +77,7 @@ public final class ThemeSpec {
         favourites = Collections.unmodifiableList(b.favourites);
         appGrid = Collections.unmodifiableList(b.appGrid);
         brightnessByPhase = Collections.unmodifiableMap(b.brightness);
+        radioDefault = b.radioDefault;
         warning = b.warning;
     }
 
@@ -204,6 +207,19 @@ public final class ThemeSpec {
                 }
             }
         }
+
+        if (m.containsKey("radioDefault")) {
+            Object radio = m.get("radioDefault");
+            String s = radio instanceof String ? ((String) radio).trim() : null;
+            if (radio == null || "".equals(s) || "off".equalsIgnoreCase(s)) {
+                b.radioDefault = null; // null, "" or "off" turns the retune off
+            } else if (s != null && RadioTune.parse(s) != null) {
+                b.radioDefault = RadioTune.parse(s);
+            } else {
+                b.warning = "theme.json: radioDefault " + radio + " isn't a station like \"FM 106.2\" or \"AM 999\"; using "
+                        + b.radioDefault;
+            }
+        }
         return b.build();
     }
 
@@ -257,7 +273,7 @@ public final class ThemeSpec {
         Map<ThemePhase, Palette> palettes = new EnumMap<>(ThemePhase.class);
         Map<String, Accent> accents = new LinkedHashMap<>();
         String accentName = "Cyber";
-        int[] gearBands = {10, 25, 40, 60};
+        int[] gearBands = {10, 30, 50, 86};
         int gearHysteresis = 3;
         int[] modeThresholds = {40, 80};
         String tileUrl = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
@@ -268,6 +284,7 @@ public final class ThemeSpec {
         List<String> favourites = new ArrayList<>(java.util.Arrays.asList("maps", "youtube", "spotify", "carplay"));
         List<String> appGrid = new ArrayList<>(java.util.Arrays.asList("btmusic", "radio", "phone", "music", "settings"));
         Map<ThemePhase, Integer> brightness = new EnumMap<>(ThemePhase.class);
+        RadioTune radioDefault = RadioTune.parse("FM 106.2");
         String warning;
 
         Builder() {

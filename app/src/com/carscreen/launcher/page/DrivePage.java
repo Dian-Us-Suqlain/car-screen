@@ -22,6 +22,7 @@ import android.widget.TextClock;
 import android.widget.TextView;
 
 import com.carscreen.launcher.NowPlaying;
+import com.carscreen.launcher.core.AirQuality;
 import com.carscreen.launcher.core.GearEstimator;
 import com.carscreen.launcher.core.RemoteSections;
 import com.carscreen.launcher.core.NeonColor;
@@ -128,6 +129,12 @@ public final class DrivePage extends FrameLayout implements ThemeHost.Listener, 
     private final TextView weatherTemp;
     private final TextView weatherDesc;
     private final TextView weatherMore;
+    /** "● AQI 166 · Unhealthy" under the description; hidden with no reading or one over 3 h old. */
+    private final TextView weatherAqi;
+    private static final long AIR_STALE_MS = 3 * 60 * 60 * 1000L;
+    private AirQuality air;
+    private long airAt;
+    private String airShown = "";
     private final LinearLayout connCard;
     private final TextView connTitle;
     private final Row wifiRow;
@@ -330,6 +337,11 @@ public final class DrivePage extends FrameLayout implements ThemeHost.Listener, 
         weatherDesc.setText("Waiting for weather");
         weatherDesc.setSingleLine(true);
         wt.addView(weatherDesc, margins(0, 4));
+        weatherAqi = text(ctx, 13, Fonts.inter(ctx.getAssets(), 600));
+        weatherAqi.setSingleLine(true);
+        weatherAqi.setCompoundDrawablePadding(8);
+        weatherAqi.setVisibility(GONE);
+        wt.addView(weatherAqi, margins(0, 6));
         LinearLayout.LayoutParams wtl = new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
         wtl.leftMargin = 16;
         wr.addView(wt, wtl);
@@ -455,6 +467,12 @@ public final class DrivePage extends FrameLayout implements ThemeHost.Listener, 
                 weatherAt = at;
                 showWeather();
                 showWeatherAge();
+            }
+
+            public void onAirQuality(AirQuality a, long at) {
+                air = a;
+                airAt = at;
+                showAir();
             }
         });
         connectivity = new Connectivity(ctx, new Connectivity.Listener() {
@@ -639,6 +657,8 @@ public final class DrivePage extends FrameLayout implements ThemeHost.Listener, 
         fakePlace = true;
         placeNamer.reset(); // their throttles would otherwise keep the name and weather of the real position
         weatherClient.reset();
+        air = null; // the real position's AQI; the pinned spot's arrives with its weather
+        showAir();
         Location l = new Location("fake");
         l.setLatitude(lat);
         l.setLongitude(lon);
@@ -868,6 +888,7 @@ public final class DrivePage extends FrameLayout implements ThemeHost.Listener, 
         weatherDesc.setTextColor(muted);
         weatherMore.setTextColor(muted);
         showWeather();
+        showAir();
 
         connCard.setBackground(card(surface, line, 24));
         connTitle.setTextColor(accent);
@@ -902,6 +923,32 @@ public final class DrivePage extends FrameLayout implements ThemeHost.Listener, 
         if (!s.contentEquals(weatherSource.getText())) {
             weatherSource.setText(s);
         }
+        showAir();
+    }
+
+    /** Called every second and on theme changes; only touches the view when what it shows changes. */
+    private void showAir() {
+        boolean fresh = air != null && System.currentTimeMillis() - airAt < AIR_STALE_MS;
+        String key = fresh ? air.usAqi + "/" + theme.light() + "/" + theme.color(Palette.SOFT) : "";
+        if (key.equals(airShown)) {
+            return;
+        }
+        airShown = key;
+        if (!fresh) {
+            weatherAqi.setVisibility(GONE);
+            return;
+        }
+        GradientDrawable dot = new GradientDrawable();
+        dot.setShape(GradientDrawable.OVAL);
+        dot.setColor(AirQuality.color(air.usAqi));
+        if (theme.light()) {
+            dot.setStroke(1, theme.color(Palette.TEXT)); // yellow and green vanish on the day palette's white
+        }
+        dot.setBounds(0, 0, 12, 12);
+        weatherAqi.setCompoundDrawables(dot, null, null, null);
+        weatherAqi.setText(air.text());
+        weatherAqi.setTextColor(theme.color(Palette.SOFT));
+        weatherAqi.setVisibility(VISIBLE);
     }
 
     private void showWeather() {

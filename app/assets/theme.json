@@ -12,8 +12,9 @@
     "day":   { "light": true,  "bg": "#EEF1F6", "map": "#E3E8EF", "surface": "#FFFFFF", "surface2": "#EDF0F5", "line": "#D6DCE6", "text": "#0E1320", "muted": "#566175", "soft": "#2B3446", "faint": "#6E788A", "gaugeLabel": "#5F6A7D", "tickOff": "#CDD4DF", "dotOff": "#B5BECC", "chip": "#FFFFFFE6", "onAccent": "#FFFFFF", "ok": "#0FA968" },
     "dusk":  { "light": false, "bg": "#0F0A12", "map": "#140E18", "surface": "#18111D", "surface2": "#211827", "line": "#2E2236", "text": "#F4ECF3", "muted": "#A897AD", "soft": "#D9CAD9", "faint": "#6F6077", "gaugeLabel": "#857689", "tickOff": "#342839", "dotOff": "#4A3B51", "chip": "#0F0A12E6", "onAccent": "#0F0A12", "ok": "#3DFFA2" }
   },
-  "gearBands": [10, 25, 40, 60],
+  "gearBands": [10, 30, 50, 86],
   "gearHysteresis": 3,
+  "radioDefault": "FM 106.2",
   "modeThresholds": [40, 80],
   "map": {
     "tileUrl": "https://tile.openstreetmap.org/{z}/{x}/{y}.png",

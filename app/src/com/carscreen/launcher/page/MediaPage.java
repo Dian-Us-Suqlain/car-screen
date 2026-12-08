@@ -28,6 +28,7 @@ import com.carscreen.launcher.core.Palette;
 import com.carscreen.launcher.core.RemoteSections;
 import com.carscreen.launcher.core.Spectrum;
 import com.carscreen.launcher.core.TripStats;
+import com.carscreen.launcher.core.VizGeometry;
 import com.carscreen.launcher.data.AudioViz;
 import com.carscreen.launcher.ui.DiscView;
 import com.carscreen.launcher.ui.Fonts;
@@ -112,6 +113,8 @@ public final class MediaPage extends FrameLayout implements ThemeHost.Listener, 
     private final SliderView volume;
     private final ImageView mute;
     private final VisualizerView bars;
+    /** The style's name, shown for a second after a tap on the visualiser. */
+    private final TextView vizStyleLabel;
     private final TextView vizHint;
     private final TextView soundLabel;
     private final List<TextView> presetChips = new ArrayList<>();
@@ -264,7 +267,24 @@ public final class MediaPage extends FrameLayout implements ThemeHost.Listener, 
         // ---------------------------------------------------------------- visualiser
         int vizY = rowY + 320 + 20;
         bars = new VisualizerView(ctx);
+        bars.setStyle(VizGeometry.Style.parse(prefs.getString("vizStyle", null)));
+        bars.setContentDescription("Visualiser: tap to change the style");
         addView(bars, at(PAD, vizY, 1280 - 2 * PAD, 150));
+        vizStyleLabel = text(ctx, 13, Fonts.inter(ctx.getAssets(), 600));
+        vizStyleLabel.setPadding(14, 8, 14, 8);
+        vizStyleLabel.setAlpha(0f);
+        addView(vizStyleLabel, at(PAD + 12, vizY + 10, LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT));
+        bars.setOnClickListener(new OnClickListener() {
+            public void onClick(View v) {
+                VizGeometry.Style next = bars.style().next();
+                bars.setStyle(next);
+                prefs.edit().putString("vizStyle", next.name()).apply();
+                vizStyleLabel.setText(next.label);
+                vizStyleLabel.animate().cancel();
+                vizStyleLabel.setAlpha(1f);
+                vizStyleLabel.animate().alpha(0f).setStartDelay(1000).setDuration(400).start();
+            }
+        });
         vizHint = text(ctx, 13, Fonts.inter(ctx.getAssets(), 400));
         vizHint.setText("Bars are simulated · tap to follow the music");
         vizHint.setPadding(14, 8, 14, 8);
@@ -791,6 +811,8 @@ public final class MediaPage extends FrameLayout implements ThemeHost.Listener, 
         bars.setColors(accent, accent2, line);
         vizHint.setTextColor(t.color(Palette.SOFT));
         vizHint.setBackground(card(t.color(Palette.CHIP), line, 18));
+        vizStyleLabel.setTextColor(t.color(Palette.TEXT));
+        vizStyleLabel.setBackground(card(t.color(Palette.CHIP), line, 18));
         soundLabel.setTextColor(muted);
         upNextCard.setBackground(card(surface, line, 18));
         upNextIcon.setBackground(round(surface2, 12));

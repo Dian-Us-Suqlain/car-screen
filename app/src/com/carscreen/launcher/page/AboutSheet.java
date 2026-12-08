@@ -30,7 +30,7 @@ public final class AboutSheet extends FrameLayout implements ThemeHost.Listener 
             {"Space Grotesk", "Font", "SIL Open Font License 1.1"},
             {"Lucide", "Icons, © Lucide Contributors", "ISC License"},
             {"OpenStreetMap", "Map data and tiles, © OpenStreetMap contributors", "ODbL 1.0"},
-            {"Open-Meteo", "Weather and air data", "CC BY 4.0, non-commercial use"},
+            {"Open-Meteo", "Weather; air quality from Copernicus CAMS", "CC BY 4.0, non-commercial use"},
     };
 
     private final TextView title;
