@@ -22,6 +22,12 @@ public final class NeonPager extends ViewGroup {
     /** Pages that animate implement this so they can stop when off-screen. */
     public interface PageAware {
         void onPageVisible(boolean visible);
+
+        /**
+         * True while pages slide (drag or settle). Pages are drawn from cached GPU layers then, and any
+         * redraw re-renders the whole layer, so animations should skip drawing until this is false.
+         */
+        void onPagesMoving(boolean moving);
     }
 
     public interface Listener {
@@ -147,7 +153,11 @@ public final class NeonPager extends ViewGroup {
         }
         layersOn = on;
         for (int i = 0; i < getChildCount(); i++) {
-            getChildAt(i).setLayerType(on ? LAYER_TYPE_HARDWARE : LAYER_TYPE_NONE, null);
+            View c = getChildAt(i);
+            c.setLayerType(on ? LAYER_TYPE_HARDWARE : LAYER_TYPE_NONE, null);
+            if (c instanceof PageAware) {
+                ((PageAware) c).onPagesMoving(on); // a redraw mid-slide would re-render the layer
+            }
         }
     }
 

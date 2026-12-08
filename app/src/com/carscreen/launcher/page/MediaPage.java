@@ -22,8 +22,10 @@ import android.widget.TextClock;
 import android.widget.TextView;
 
 import com.carscreen.launcher.NowPlaying;
+import com.carscreen.launcher.core.JsonObj;
 import com.carscreen.launcher.core.NeonColor;
 import com.carscreen.launcher.core.Palette;
+import com.carscreen.launcher.core.RemoteSections;
 import com.carscreen.launcher.core.Spectrum;
 import com.carscreen.launcher.core.TripStats;
 import com.carscreen.launcher.data.AudioViz;
@@ -129,6 +131,7 @@ public final class MediaPage extends FrameLayout implements ThemeHost.Listener, 
     private boolean visible;
     private boolean resumed;
     private boolean looping;
+    private boolean moving;
     private long lastFrame;
     private long lastSlow;
     private float discAngle;
@@ -521,6 +524,11 @@ public final class MediaPage extends FrameLayout implements ThemeHost.Listener, 
         updateLoop();
     }
 
+    @Override
+    public void onPagesMoving(boolean m) {
+        moving = m;
+    }
+
     private void updateLoop() {
         boolean on = visible && resumed;
         if (on) {
@@ -548,6 +556,10 @@ public final class MediaPage extends FrameLayout implements ThemeHost.Listener, 
         }
         long now = SystemClock.elapsedRealtime();
         if (lastFrame != 0 && now - lastFrame < FRAME_MS - 4) { // steady 30 fps, as on Drive
+            Choreographer.getInstance().postFrameCallback(this);
+            return;
+        }
+        if (moving) { // sliding between pages: keep the cached layer, catch up when it settles
             Choreographer.getInstance().postFrameCallback(this);
             return;
         }
@@ -593,6 +605,95 @@ public final class MediaPage extends FrameLayout implements ThemeHost.Listener, 
             pos.setText(ps);
         }
         dur.setText(d > 0 ? TripStats.clock(d) : "--:--");
+    }
+
+    // ================================================================ phone remote
+
+    /** The source's id for the phone: its name in lower case ("bluetooth", "spotify"…). */
+    private static String sourceId(Source s) {
+        return s.name.toLowerCase(java.util.Locale.ROOT);
+    }
+
+    /** The art last sent to the phone, by identity: a new picture (or none) bumps the revision. */
+    private android.graphics.Bitmap remoteArt;
+    private long remoteArtRev;
+
+    /** The playing track for the phone, or null when nothing is playing. Main thread. */
+    public RemoteSections.Track remoteTrack() {
+        if (nowPlaying.title().isEmpty()) {
+            return null;
+        }
+        Source src = activeSource();
+        RemoteSections.Track t = new RemoteSections.Track();
+        t.title = nowPlaying.title();
+        t.artist = nowPlaying.artist();
+        t.source = (src != null ? src.name : appName(nowPlaying.sourcePackage())) + " · "
+                + (src != null ? src.device : "this screen");
+        t.pkg = nowPlaying.sourcePackage();
+        t.positionMs = nowPlaying.positionMs();
+        t.positionAt = System.currentTimeMillis();
+        t.durationMs = nowPlaying.durationMs();
+        t.playing = nowPlaying.isPlaying();
+        t.canSeek = nowPlaying.canSeek();
+        android.graphics.Bitmap art = nowPlaying.art();
+        if (art != remoteArt) {
+            remoteArt = art;
+            remoteArtRev++; // the phone fetches /api/art again (also when the art comes after the title)
+        }
+        t.artRev = remoteArtRev;
+        // Apps offer shuffle and repeat as buttons without saying whether they're on: "toggle".
+        t.shuffle = nowPlaying.customAction("shuffle") != null ? "toggle" : null;
+        t.repeat = nowPlaying.customAction("repeat") != null ? "toggle" : null;
+        String[] up = nowPlaying.upNext();
+        if (up != null) {
+            t.upNext.add(up[1].isEmpty() ? up[0] : up[0] + " · " + up[1]);
+        }
+        return t;
+    }
+
+    /** The installed sources as {id, name}, for the phone. */
+    public List<JsonObj> remoteSources() {
+        List<JsonObj> out = new ArrayList<>();
+        for (Source s : sources) {
+            out.add(RemoteSections.item(sourceId(s), s.name));
+        }
+        return out;
+    }
+
+    /** The playing source's id, or null. */
+    public String remoteActiveSource() {
+        Source s = activeSource();
+        return s == null ? null : sourceId(s);
+    }
+
+    /** Opens a source's app, as tapping its chip does. False when there's no such source. */
+    public boolean openSource(String id) {
+        for (Source s : sources) {
+            if (sourceId(s).equals(id)) {
+                Intent i = getContext().getPackageManager().getLaunchIntentForPackage(s.launch);
+                if (i == null) {
+                    return false;
+                }
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                getContext().startActivity(i);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public void openEqualiserFromRemote() {
+        openEqualiser();
+    }
+
+    /** Presses the app's own shuffle or repeat button. False when the app doesn't offer it. */
+    public boolean remoteCustomAction(String word) {
+        PlaybackState.CustomAction a = nowPlaying.customAction(word);
+        if (a == null) {
+            return false;
+        }
+        nowPlaying.sendCustomAction(a);
+        return true;
     }
 
     // ================================================================ now playing

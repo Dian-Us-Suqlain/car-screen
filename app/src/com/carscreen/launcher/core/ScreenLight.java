@@ -70,6 +70,16 @@ public final class ScreenLight {
         manual = Math.max(MIN_MANUAL, Math.min(1f, level));
     }
 
+    /** Back to the automatic level (the phase's level from theme.json, else the system's). */
+    public void clearManual() {
+        manual = -1f;
+    }
+
+    /** The level the owner set (0.10..1), or -1 when it's automatic. */
+    public float manual() {
+        return manual;
+    }
+
     /** @param day the local calendar day it was turned on (night mode lasts until the next morning) */
     public void setNight(boolean on, long day) {
         night = on;

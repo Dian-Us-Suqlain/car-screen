@@ -104,10 +104,15 @@ docs/                specs, implementation plans, screenshots
 
 ## Roadmap
 
-- **Apps page:** favourite apps and the full app grid (plan step 04).
+- **Polish and quality checks** for the neon UI (plan step 05).
 - **Phone remote:** a full remote with now playing, trip and "send destination to car"
-  ([spec](docs/specs/phone-remote.md), awaiting approval).
+  ([spec](docs/specs/phone-remote.md)).
 - Theme accents (Cyber, Acid, Ember) switchable on the unit.
+- **After that** ([feasibility report](docs/specs/ideas-backlog.md)), in this order:
+  - **Quick wins:** gear ranges, FM 106.2, back-cam tile, air quality, visualiser styles.
+  - **Daily use:** namaz times, startup greeting, destination prompt, journeys, todos, news.
+  - **Map layers:** traffic signals, aircraft, camera spots, offline cache.
+  - **Look and feel:** weather themes, more themes, sports mode, games.
 
 ## Docs
 

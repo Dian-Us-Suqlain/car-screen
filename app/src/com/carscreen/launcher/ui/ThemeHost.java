@@ -70,6 +70,11 @@ public final class ThemeHost {
         }
     }
 
+    /** The phase the owner fixed, or null when the theme follows the sun. */
+    public ThemePhase forced() {
+        return forced;
+    }
+
     /** Preview a phase (null = follow the sun again). */
     public void force(ThemePhase p) {
         forced = p;

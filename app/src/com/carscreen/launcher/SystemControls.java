@@ -94,6 +94,25 @@ public final class SystemControls implements ThemeHost.Listener {
         notifyListeners();
     }
 
+    /** Back to the automatic level (the phone remote's "Auto"). */
+    public void clearBrightness() {
+        light.clearManual();
+        apply();
+        notifyListeners();
+    }
+
+    /** The launcher level the owner set, as a percentage, or null when it's automatic. */
+    public Integer manualBrightness() {
+        float m = light.manual();
+        return m < 0 ? null : Math.round(m * 100);
+    }
+
+    public void setNight(boolean on) {
+        if (on != light.night()) {
+            toggleNight();
+        }
+    }
+
     public boolean night() {
         return light.night();
     }

@@ -3,101 +3,54 @@ package com.carscreen.launcher.core;
 import java.io.UnsupportedEncodingException;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
-import java.util.Arrays;
-import java.util.Collections;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.Map;
-import java.util.Set;
 
 /**
- * Maps HTTP requests from the iPhone remote to launcher actions.
- * Pure Java so it can be tested on the Mac; the Android side implements {@link Actions}.
+ * HTTP helpers shared by the phone remote's handlers: the response type, JSON output and query
+ * parsing. The routes themselves are in {@link RemoteApi} and {@link StaticFiles}.
  */
 public final class Router {
-
-    /** What the remote can ask the head unit to do. */
-    public interface Actions {
-        boolean launch(String target);
-
-        boolean mediaKey(String key);
-
-        boolean volume(String direction);
-
-        String statusJson();
-    }
 
     public static final class Response {
         public final int code;
         public final String type;
         public final byte[] body;
+        /** When set, the server keeps the connection open as a Server-Sent Events stream from this hub. */
+        public final EventHub events;
+        /** The stream's owner (the phone's read token), so a newer stream replaces it; or null. */
+        public final String streamKey;
+        /** Seconds the phone may cache this; 0 = never stored (everything that isn't a static file). */
+        public final int maxAge;
 
         Response(int code, String type, byte[] body) {
+            this(code, type, body, null, null, 0);
+        }
+
+        Response(int code, String type, byte[] body, int maxAge) {
+            this(code, type, body, null, null, maxAge);
+        }
+
+        private Response(int code, String type, byte[] body, EventHub events, String streamKey, int maxAge) {
             this.code = code;
             this.type = type;
             this.body = body;
+            this.events = events;
+            this.streamKey = streamKey;
+            this.maxAge = maxAge;
         }
-    }
 
-    public static final Set<String> TARGETS = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
-            "home", "maps", "youtube", "spotify", "btmusic", "carplay", "radio", "phone", "music",
-            "settings", "apps", "stock")));
-    public static final Set<String> KEYS = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
-            "playpause", "next", "prev")));
-    public static final Set<String> VOLUMES = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
-            "up", "down")));
+        /** An event stream; the server answers 503 itself when the hub is full. */
+        static Response events(EventHub hub) {
+            return events(hub, null);
+        }
 
-    private interface Op {
-        boolean run(String value);
+        static Response events(EventHub hub, String key) {
+            return new Response(200, "text/event-stream", new byte[0], hub, key, 0);
+        }
     }
 
     private Router() {
-    }
-
-    public static Response handle(String method, String target, final Actions actions, String html) {
-        String path = target;
-        String query = "";
-        int q = target.indexOf('?');
-        if (q >= 0) {
-            path = target.substring(0, q);
-            query = target.substring(q + 1);
-        }
-        Map<String, String> params = parseQuery(query);
-
-        if (path.equals("/") || path.equals("/index.html")) {
-            if (!method.equals("GET") && !method.equals("HEAD")) {
-                return json(405, "{\"ok\":false,\"error\":\"method\"}");
-            }
-            return new Response(200, "text/html; charset=utf-8", html.getBytes(StandardCharsets.UTF_8));
-        }
-        if (path.equals("/api/status")) {
-            if (!method.equals("GET") && !method.equals("HEAD")) {
-                return json(405, "{\"ok\":false,\"error\":\"method\"}");
-            }
-            return json(200, actions.statusJson());
-        }
-        if (path.equals("/api/launch")) {
-            return action(method, params.get("t"), TARGETS, new Op() {
-                public boolean run(String v) {
-                    return actions.launch(v);
-                }
-            });
-        }
-        if (path.equals("/api/key")) {
-            return action(method, params.get("k"), KEYS, new Op() {
-                public boolean run(String v) {
-                    return actions.mediaKey(v);
-                }
-            });
-        }
-        if (path.equals("/api/vol")) {
-            return action(method, params.get("d"), VOLUMES, new Op() {
-                public boolean run(String v) {
-                    return actions.volume(v);
-                }
-            });
-        }
-        return json(404, "{\"ok\":false,\"error\":\"not_found\"}");
     }
 
     public static Response badRequest() {
@@ -129,23 +82,7 @@ public final class Router {
         return b.append('"').toString();
     }
 
-    private static Response action(String method, String value, Set<String> allowed, Op op) {
-        if (!"POST".equals(method)) {
-            return json(405, "{\"ok\":false,\"error\":\"method\"}");
-        }
-        if (value == null || !allowed.contains(value)) {
-            return json(400, "{\"ok\":false,\"error\":\"bad_value\"}");
-        }
-        boolean ok;
-        try {
-            ok = op.run(value);
-        } catch (RuntimeException e) {
-            ok = false;
-        }
-        return json(200, ok ? "{\"ok\":true}" : "{\"ok\":false,\"error\":\"unavailable\"}");
-    }
-
-    private static Response json(int code, String body) {
+    public static Response json(int code, String body) {
         return new Response(code, "application/json; charset=utf-8", body.getBytes(StandardCharsets.UTF_8));
     }
 

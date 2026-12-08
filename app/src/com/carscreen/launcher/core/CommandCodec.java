@@ -84,6 +84,43 @@ public final class CommandCodec {
         return new Command(counter, action, arg, tag, signingString(counter, action, arg));
     }
 
+    /** Longest free-text argument (an address, a link), in UTF-8 bytes. */
+    public static final int MAX_TEXT_BYTES = 256;
+
+    /**
+     * Free text as a command argument: lowercase hex of its UTF-8 bytes, which fits the
+     * {@code [A-Za-z0-9_]} rule. Throws for empty or over-long text (the phone checks first).
+     */
+    public static String hexArg(String text) {
+        byte[] b = text == null ? new byte[0] : text.getBytes(StandardCharsets.UTF_8);
+        if (b.length == 0 || b.length > MAX_TEXT_BYTES) {
+            throw new IllegalArgumentException("text must be 1.." + MAX_TEXT_BYTES + " bytes");
+        }
+        return Hmac.hex(b);
+    }
+
+    /** The text back from {@link #hexArg}; null when it isn't valid, even-length lowercase hex of UTF-8. */
+    public static String fromHexArg(String arg) {
+        if (arg == null || arg.isEmpty() || arg.length() % 2 != 0 || arg.length() > 2 * MAX_TEXT_BYTES) {
+            return null;
+        }
+        byte[] b = new byte[arg.length() / 2];
+        for (int i = 0; i < b.length; i++) {
+            int hi = Character.digit(arg.charAt(2 * i), 16);
+            int lo = Character.digit(arg.charAt(2 * i + 1), 16);
+            if (hi < 0 || lo < 0 || Character.isUpperCase(arg.charAt(2 * i)) || Character.isUpperCase(arg.charAt(2 * i + 1))) {
+                return null;
+            }
+            b[i] = (byte) ((hi << 4) | lo);
+        }
+        java.nio.charset.CharsetDecoder dec = StandardCharsets.UTF_8.newDecoder();
+        try {
+            return dec.decode(java.nio.ByteBuffer.wrap(b)).toString();
+        } catch (java.nio.charset.CharacterCodingException e) {
+            return null;
+        }
+    }
+
     private static boolean isLowerHex(String s) {
         if (s.length() != TAG_HEX_LEN) {
             return false;

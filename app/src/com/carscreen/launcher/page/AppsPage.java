@@ -19,7 +19,9 @@ import android.widget.TextView;
 import com.carscreen.launcher.AppLauncher;
 import com.carscreen.launcher.SystemControls;
 import com.carscreen.launcher.core.AppPicker;
+import com.carscreen.launcher.core.JsonObj;
 import com.carscreen.launcher.core.Palette;
+import com.carscreen.launcher.core.RemoteSections;
 import com.carscreen.launcher.data.Connectivity;
 import com.carscreen.launcher.ui.Fonts;
 import com.carscreen.launcher.ui.Icons;
@@ -59,9 +61,17 @@ public final class AppsPage extends FrameLayout implements ThemeHost.Listener, S
 
         void allowRemoteToOpenApps();
 
+        /** How many phones are paired with the remote. */
+        int phonesPaired();
+
+        /** The phone remote sheet: QR code, address, paired phones. */
+        void showRemote();
+
         boolean hasNowPlayingAccess();
 
         void allowNowPlaying();
+
+        void showAbout();
     }
 
     private static final int PAD = 28;
@@ -122,6 +132,7 @@ public final class AppsPage extends FrameLayout implements ThemeHost.Listener, S
     private final TextView remoteLine;
     private final TextView allowRemote;
     private final TextView allowNowPlaying;
+    private final TextView about;
     private boolean resumed;
 
     private final BroadcastReceiver volumeReceiver = new BroadcastReceiver() {
@@ -199,11 +210,17 @@ public final class AppsPage extends FrameLayout implements ThemeHost.Listener, S
         remoteLine = text(ctx, 14, Fonts.inter(ctx.getAssets(), 500));
         remoteLine.setSingleLine(true);
         remoteLine.setEllipsize(TextUtils.TruncateAt.END);
+        remoteLine.setMinHeight(44);
+        remoteLine.setGravity(Gravity.CENTER_VERTICAL);
+        remoteLine.setClickable(true);
+        remoteLine.setContentDescription("Phone remote: show the QR code and paired phones");
         status.addView(remoteLine, new LinearLayout.LayoutParams(0, -2, 1f));
         allowRemote = pill(ctx, "Let the remote open apps");
         allowNowPlaying = pill(ctx, "Allow now playing");
         status.addView(allowRemote, Views.margins(12, 0));
         status.addView(allowNowPlaying, Views.margins(12, 0));
+        about = pill(ctx, "About");
+        status.addView(about, Views.margins(12, 0));
         addView(status, at(PAD, STATUS_Y, 985 - 24 - PAD, 52));
 
         wire();
@@ -242,6 +259,11 @@ public final class AppsPage extends FrameLayout implements ThemeHost.Listener, S
                 controls.turnScreenOff();
             }
         });
+        remoteLine.setOnClickListener(new OnClickListener() {
+            public void onClick(View v) {
+                host.showRemote();
+            }
+        });
         allowRemote.setOnClickListener(new OnClickListener() {
             public void onClick(View v) {
                 host.allowRemoteToOpenApps();
@@ -250,6 +272,11 @@ public final class AppsPage extends FrameLayout implements ThemeHost.Listener, S
         allowNowPlaying.setOnClickListener(new OnClickListener() {
             public void onClick(View v) {
                 host.allowNowPlaying();
+            }
+        });
+        about.setOnClickListener(new OnClickListener() {
+            public void onClick(View v) {
+                host.showAbout();
             }
         });
     }
@@ -300,7 +327,28 @@ public final class AppsPage extends FrameLayout implements ThemeHost.Listener, S
         return out;
     }
 
+    private List<Entry> shownFavourites = new ArrayList<>();
+
+    /** The favourites as shown here and every other app, for the phone remote. Main thread. */
+    public JsonObj remoteApps() {
+        List<JsonObj> favs = new ArrayList<>();
+        java.util.Set<String> inFavs = new java.util.HashSet<>();
+        for (Entry e : shownFavourites) {
+            favs.add(RemoteSections.item(e.key, e.app.label));
+            inFavs.add(e.app.pkg + "/" + e.app.cls);
+        }
+        List<JsonObj> all = new ArrayList<>();
+        for (AppLauncher.App a : apps.apps()) {
+            String id = a.pkg + "/" + a.cls;
+            if (!inFavs.contains(id)) {
+                all.add(RemoteSections.item(id, a.label));
+            }
+        }
+        return RemoteSections.apps(favs, all);
+    }
+
     private void showApps(List<Entry> favs, List<Entry> grid) {
+        shownFavourites = favs;
         favRow.removeAllViews();
         gridArea.removeAllViews();
         tiles.clear();
@@ -540,10 +588,17 @@ public final class AppsPage extends FrameLayout implements ThemeHost.Listener, S
         bt.paint(theme, connectivity.btOn);
     }
 
+    /** Re-reads the remote's address and paired phones (after pairing or forgetting). */
+    public void refreshStatus() {
+        showStatus();
+    }
+
     private void showStatus() {
         String addr = host.remoteAddress();
-        remoteLine.setText(addr == null ? "Phone remote: connect the screen to Wi-Fi"
-                : "Phone remote: " + addr);
+        int n = host.phonesPaired();
+        String phones = n == 0 ? "" : n == 1 ? " · 1 phone paired" : " · " + n + " phones paired";
+        remoteLine.setText(addr == null ? "Phone remote: connect the screen to Wi-Fi" + phones
+                : "Phone remote: " + addr + phones + "  ›");
         allowRemote.setVisibility(host.remoteCanOpenApps() ? GONE : VISIBLE);
         allowNowPlaying.setVisibility(host.hasNowPlayingAccess() ? GONE : VISIBLE);
     }
@@ -574,6 +629,8 @@ public final class AppsPage extends FrameLayout implements ThemeHost.Listener, S
             p.setTextColor(t.color(Palette.ON_ACCENT));
             p.setBackground(Views.round(t.accent2(), 22));
         }
+        about.setTextColor(t.color(Palette.SOFT));
+        about.setBackground(Views.card(t.color(Palette.SURFACE), t.color(Palette.LINE), 22));
         for (Tile tile : tiles) {
             tile.paint(t);
         }

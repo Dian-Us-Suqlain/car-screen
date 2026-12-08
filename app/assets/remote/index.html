@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Car Remote">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#05060A">
+<meta name="format-detection" content="telephone=no">
+<title>Car Remote</title>
+<link rel="manifest" href="/manifest.json">
+<link rel="apple-touch-icon" href="/icon-180.png">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/app.css">
+</head>
+<body data-phase="night" data-screen="boot">
+
+<!-- Start-up: a moment while the car answers -->
+<div class="full" id="s-boot">
+  <div class="logo pulse"><img src="/icon.svg" alt=""></div>
+</div>
+
+<!-- The car didn't answer -->
+<div class="full" id="s-notfound">
+  <div class="full-body">
+    <div class="halo warn"><i data-icon="wifi_off"></i></div>
+    <h1>Car not found</h1>
+    <p class="lead">Is the phone on the car's hotspot, and the car screen awake?</p>
+    <button class="btn primary wide" id="nf-retry"><i data-icon="refresh"></i><span>Try again</span></button>
+    <p class="fine" id="nf-auto"></p>
+  </div>
+  <p class="foot" id="nf-addr"></p>
+</div>
+
+<!-- First run outside the Home Screen app -->
+<div class="full" id="s-welcome">
+  <div class="full-body">
+    <div class="logo"><img src="/icon.svg" alt=""></div>
+    <h1>Car Remote</h1>
+    <p class="lead">Control the car screen from this phone: music, volume, the screen, apps and navigation.</p>
+    <div class="card steps" id="install-steps">
+      <div class="steps-h">Add it to your Home Screen first</div>
+      <ol>
+        <li><span class="num">1</span><span id="step1">Tap <b class="inline-ic"><i data-icon="share"></i> Share</b> in Safari's toolbar</span></li>
+        <li><span class="num">2</span><span id="step2">Choose <b class="inline-ic"><i data-icon="plus_square"></i> Add to Home Screen</b></span></li>
+        <li><span class="num">3</span><span>Open <b>Car Remote</b> from your Home Screen and pair there</span></li>
+      </ol>
+      <p class="fine">The Home Screen app keeps its own pairing, so pairing here in the browser doesn't carry over.</p>
+    </div>
+  </div>
+  <button class="btn ghost wide" id="w-skip">Pair in the browser instead</button>
+</div>
+
+<!-- Pairing -->
+<div class="full" id="s-pair">
+  <div class="full-body">
+    <div class="halo" id="pair-halo"><i data-icon="smartphone"></i></div>
+    <h1 id="pair-title">Pair with the car</h1>
+    <p class="lead" id="pair-lead">The car screen will show a 6-digit code. It's only needed once.</p>
+    <p class="notice" id="pair-notice" hidden></p>
+
+    <div id="pair-a">
+      <button class="btn primary wide" id="pair-start"><i data-icon="monitor"></i><span>Show a code on the car</span></button>
+    </div>
+
+    <div id="pair-b" hidden>
+      <label class="code" id="code-box">
+        <input id="code-in" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="one-time-code"
+               maxlength="6" aria-label="Pairing code">
+        <span class="cells" aria-hidden="true"><b></b><b></b><b></b><b class="gap"></b><b></b><b></b></span>
+      </label>
+      <p class="pair-msg" id="pair-msg" role="status"></p>
+      <p class="fine"><span id="pair-time"></span> · <button class="link" id="pair-again">Show a new code</button></p>
+      <p class="fine">No code on the car? Press its Home button: the code is on the Car Screen launcher.</p>
+    </div>
+
+    <div id="pair-c" hidden>
+      <p class="paired-ok"><i data-icon="check"></i> Paired</p>
+    </div>
+  </div>
+</div>
+
+<!-- The phone was paired with a different car screen -->
+<div class="full" id="s-other">
+  <div class="full-body">
+    <div class="halo warn"><i data-icon="car"></i></div>
+    <h1>A different car screen</h1>
+    <p class="lead">This phone was paired with another car screen, or this one was reset. Pair again to use it.</p>
+    <button class="btn primary wide" id="other-pair"><i data-icon="smartphone"></i><span>Pair with this car</span></button>
+  </div>
+</div>
+
+<!-- The remote -->
+<div id="s-app">
+  <header class="top">
+    <div class="car"><span class="link-dot" id="link-dot"></span><span id="car-name">Car</span></div>
+    <div class="top-pill" id="top-pill"><i id="top-ic" data-icon="sun"></i><span id="top-txt"></span></div>
+  </header>
+  <div class="banner" id="banner" role="status"><span class="spin"></span><span id="banner-txt">Reconnecting to the car…</span></div>
+
+  <main>
+    <!-- MEDIA -->
+    <section class="view" id="v-media" aria-label="Media">
+      <div id="np">
+        <div class="stage" id="stage">
+          <div class="disc" aria-hidden="true"><div class="disc-in"><span></span></div></div>
+          <div class="art" id="art">
+            <div class="art-ph"><i data-icon="music"></i></div>
+            <img id="art-img" alt="">
+          </div>
+        </div>
+        <div class="meta">
+          <div class="title" id="np-title"></div>
+          <div class="sub"><span id="np-artist"></span></div>
+          <div class="src-line"><i id="np-src-ic" data-icon="music"></i><span id="np-source"></span></div>
+        </div>
+        <div class="seek" id="seek">
+          <input type="range" class="range" id="seek-in" min="0" max="1000" step="1000" value="0" aria-label="Position in track">
+          <div class="times"><span id="t-pos">0:00</span><span id="t-left">−0:00</span></div>
+        </div>
+        <div class="transport">
+          <button class="tb side" id="b-shuffle" aria-label="Shuffle" aria-pressed="false"><i data-icon="shuffle"></i></button>
+          <button class="tb" id="b-prev" aria-label="Previous"><i data-icon="prev"></i></button>
+          <button class="tb play" id="b-play" aria-label="Play"><i data-icon="play"></i></button>
+          <button class="tb" id="b-next" aria-label="Next"><i data-icon="next"></i></button>
+          <button class="tb side" id="b-repeat" aria-label="Repeat" aria-pressed="false"><i data-icon="repeat"></i></button>
+        </div>
+      </div>
+
+      <div id="idle" hidden>
+        <div class="idle-hero">
+          <div class="halo"><i data-icon="music"></i></div>
+          <h2>Nothing playing</h2>
+          <p class="lead">Pick a source to start the music.</p>
+        </div>
+        <div class="src-tiles" id="src-tiles"></div>
+      </div>
+
+      <div class="card vol">
+        <button class="icon-btn" id="b-mute" aria-label="Mute" aria-pressed="false"><i data-icon="volume_2"></i></button>
+        <input type="range" class="range thick" id="vol-in" min="0" max="30" step="1" value="0" aria-label="Volume">
+        <span class="vol-num" id="vol-num">0</span>
+      </div>
+
+      <div id="src-block">
+        <h2 class="label">Source</h2>
+        <div class="chips" id="sources"></div>
+      </div>
+
+      <h2 class="label">Sound</h2>
+      <div class="chips" id="presets"></div>
+      <button class="row-btn card" id="b-eq"><i data-icon="sliders_vertical"></i><span>Open the equaliser on the car</span><i class="chev" data-icon="chevron"></i></button>
+
+      <div id="next-block">
+        <h2 class="label">Up next</h2>
+        <ol class="card list numbered" id="upnext"></ol>
+      </div>
+    </section>
+
+    <!-- DRIVE -->
+    <section class="view" id="v-drive" aria-label="Drive">
+      <div class="card gauge-card">
+        <svg class="gauge" viewBox="0 0 240 240" aria-hidden="true">
+          <defs>
+            <linearGradient id="g-grad" x1="0" y1="1" x2="1" y2="0">
+              <stop offset="0" class="stop-a"/>
+              <stop offset="1" class="stop-b"/>
+            </linearGradient>
+          </defs>
+          <path class="g-track" d="M50.7 189.3 A98 98 0 1 1 189.3 189.3" pathLength="100"/>
+          <path class="g-val" id="g-val" d="M50.7 189.3 A98 98 0 1 1 189.3 189.3" pathLength="100"/>
+        </svg>
+        <div class="g-center">
+          <div class="speed" id="d-speed">–</div>
+          <div class="unit" id="d-unit">km/h</div>
+        </div>
+        <div class="g-pills"><span class="pill" id="d-mode">–</span><span class="pill" id="d-gear">–</span></div>
+      </div>
+      <div class="stats">
+        <div class="card stat"><b id="d-avg">–</b><span>Average km/h</span></div>
+        <div class="card stat"><b id="d-max">–</b><span>Top km/h</span></div>
+        <div class="card stat"><b id="d-trip">–</b><span>Trip time</span></div>
+      </div>
+      <div class="card info-row"><span class="info-ic"><i data-icon="map_pin"></i></span><div><b id="d-place">–</b><span>Where the car is</span></div></div>
+      <div class="card info-row"><span class="info-ic"><i id="d-w-ic" data-icon="cloud"></i></span><div><b id="d-weather">–</b><span>Outside</span></div></div>
+    </section>
+
+    <!-- GO -->
+    <section class="view" id="v-go" aria-label="Send to car">
+      <h1 class="page-h">Send to car</h1>
+      <p class="lead left">Opens navigation in Google Maps on the car screen.</p>
+      <div class="card lock" id="go-lock" hidden><i data-icon="lock"></i><span>Typing is off while the car moves. Saved places still work.</span></div>
+      <div class="field" id="go-field">
+        <i data-icon="search"></i>
+        <input id="go-in" type="text" placeholder="Address, place or Maps link" enterkeyhint="go"
+               autocomplete="off" autocorrect="off" spellcheck="false" aria-label="Destination">
+        <button class="icon-btn clear" id="go-clear" aria-label="Clear" hidden><i data-icon="x"></i></button>
+      </div>
+      <p class="kind" id="go-kind"></p>
+      <div class="go-actions">
+        <button class="btn primary grow" id="go-send" disabled><i data-icon="navigation"></i><span>Navigate on car</span></button>
+        <button class="btn square" id="go-save" aria-label="Save this place" disabled><i data-icon="bookmark"></i></button>
+      </div>
+      <div class="card savebox" id="savebox" hidden>
+        <label class="fine" for="save-name">Save as</label>
+        <input id="save-name" type="text" maxlength="32" autocomplete="off" enterkeyhint="done">
+        <div class="savebox-btns"><button class="btn ghost" id="save-cancel">Cancel</button><button class="btn primary" id="save-ok">Save</button></div>
+      </div>
+
+      <div class="sect-h"><h2 class="label">Saved places</h2><button class="link" id="saved-edit" hidden>Edit</button></div>
+      <ul class="card list places" id="saved"></ul>
+      <p class="empty" id="saved-empty">Save the places you go to often. They work while driving, no typing needed.</p>
+
+      <div id="recent-block">
+        <div class="sect-h"><h2 class="label">Recent</h2><button class="link" id="recent-clear">Clear</button></div>
+        <ul class="card list places" id="recent"></ul>
+      </div>
+    </section>
+
+    <!-- APPS -->
+    <section class="view" id="v-apps" aria-label="Apps">
+      <h2 class="label first">Favourites</h2>
+      <div class="fav-grid" id="favs"></div>
+      <h2 class="label">All apps</h2>
+      <div class="app-grid" id="apps"></div>
+    </section>
+
+    <!-- SCREEN -->
+    <section class="view" id="v-screen" aria-label="Screen">
+      <h2 class="label first">Show on the car</h2>
+      <div class="seg" id="seg-page" role="radiogroup" aria-label="Page">
+        <button data-v="drive"><i data-icon="gauge"></i><span>Drive</span></button>
+        <button data-v="media"><i data-icon="music"></i><span>Media</span></button>
+        <button data-v="apps"><i data-icon="layout_grid"></i><span>Apps</span></button>
+      </div>
+
+      <h2 class="label">Theme</h2>
+      <div class="seg five" id="seg-theme" role="radiogroup" aria-label="Theme">
+        <button data-v="auto"><i data-icon="sun_moon"></i><span>Auto</span></button>
+        <button data-v="dawn"><i data-icon="sunrise"></i><span>Dawn</span></button>
+        <button data-v="day"><i data-icon="sun"></i><span>Day</span></button>
+        <button data-v="dusk"><i data-icon="sunset"></i><span>Dusk</span></button>
+        <button data-v="night"><i data-icon="moon"></i><span>Night</span></button>
+      </div>
+      <p class="fine seg-note" id="theme-note"></p>
+
+      <h2 class="label">Light</h2>
+      <div class="card stack">
+        <div class="set-row">
+          <span class="info-ic"><i data-icon="moon_star"></i></span>
+          <div class="set-txt"><b>Night mode</b><span>Dimmer colours on the car</span></div>
+          <button class="switch" id="sw-night" role="switch" aria-checked="false" aria-label="Night mode"><span></span></button>
+        </div>
+        <div class="set-row col">
+          <div class="set-head">
+            <span class="info-ic"><i data-icon="sun"></i></span>
+            <div class="set-txt"><b>Brightness</b><span id="bright-txt">The screen's own level</span></div>
+            <button class="chip small" id="bright-auto" aria-pressed="false">Auto</button>
+          </div>
+          <div class="bright-row" id="bright-row-wrap">
+            <i class="dim" data-icon="sun_dim"></i>
+            <input type="range" class="range thick" id="bright-in" min="10" max="100" step="5" value="100" aria-label="Brightness">
+            <i data-icon="sun"></i>
+          </div>
+        </div>
+      </div>
+
+      <div class="tiles2">
+        <button class="tile" id="b-screen"><i data-icon="power"></i><b id="b-screen-txt">Screen off</b><span id="b-screen-sub">Blank the car screen</span></button>
+        <button class="tile" id="b-home"><i data-icon="home"></i><b>Home</b><span>Back to the launcher</span></button>
+      </div>
+
+      <h2 class="label">This phone</h2>
+      <ul class="card list facts">
+        <li><span>Car</span><b id="f-car">–</b></li>
+        <li><span>Address</span><b id="f-addr">–</b></li>
+        <li><span>Paired</span><b id="f-paired">–</b></li>
+        <li><span>Launcher</span><b id="f-ver">–</b></li>
+      </ul>
+      <button class="btn danger wide" id="b-forget"><i data-icon="trash"></i><span id="b-forget-txt">Forget this phone</span></button>
+      <p class="fine center">The car stops accepting this phone until you pair again.</p>
+    </section>
+  </main>
+
+  <nav class="tabs" aria-label="Sections">
+    <button data-tab="media"><i data-icon="music"></i><span>Media</span></button>
+    <button data-tab="drive"><i data-icon="gauge"></i><span>Drive</span></button>
+    <button data-tab="go"><i data-icon="navigation"></i><span>Go</span></button>
+    <button data-tab="apps"><i data-icon="layout_grid"></i><span>Apps</span></button>
+    <button data-tab="screen"><i data-icon="monitor"></i><span>Screen</span></button>
+  </nav>
+</div>
+
+<div class="toast" id="toast" role="status"><i id="toast-ic" data-icon="check"></i><span id="toast-txt"></span></div>
+
+<script src="/crypto.js"></script>
+<script src="/store.js"></script>
+<script src="/app.js"></script>
+</body>
+</html>

@@ -23,6 +23,7 @@ import android.widget.TextView;
 
 import com.carscreen.launcher.NowPlaying;
 import com.carscreen.launcher.core.GearEstimator;
+import com.carscreen.launcher.core.RemoteSections;
 import com.carscreen.launcher.core.NeonColor;
 import com.carscreen.launcher.core.Palette;
 import com.carscreen.launcher.core.SpeedFilter;
@@ -147,6 +148,7 @@ public final class DrivePage extends FrameLayout implements ThemeHost.Listener, 
     private boolean visible = true;
     private boolean resumed;
     private boolean looping;
+    private boolean moving;
     private long lastFrame;
     private long lastSecond;
     private float ringAngle;
@@ -154,6 +156,7 @@ public final class DrivePage extends FrameLayout implements ThemeHost.Listener, 
     private float streakLevel;
     private int sats = -1;
     private Weather weather;
+    private long weatherAt;
     private boolean fakeDrive;
     private boolean fakePlace;
     private double fakeSpeed;
@@ -443,12 +446,15 @@ public final class DrivePage extends FrameLayout implements ThemeHost.Listener, 
             public void onPlace(String s, String a) {
                 street.setText(s);
                 area.setText(a);
+                placeLine = a == null || a.isEmpty() ? s : s + ", " + a;
             }
         });
         weatherClient = new WeatherClient(ctx, version, new WeatherClient.Listener() {
             public void onWeather(Weather w, long at) {
                 weather = w;
+                weatherAt = at;
                 showWeather();
+                showWeatherAge();
             }
         });
         connectivity = new Connectivity(ctx, new Connectivity.Listener() {
@@ -472,6 +478,60 @@ public final class DrivePage extends FrameLayout implements ThemeHost.Listener, 
         onNowPlaying();
     }
 
+    // ================================================================ phone remote
+
+    private boolean remoteListening;
+    private String placeLine;
+    private long remoteSampleAt;
+
+    /**
+     * While a phone is watching, GPS keeps running even with another app in front, so the phone's
+     * Drive tab and its "no typing while moving" lock see the real speed. Main thread.
+     */
+    public void setRemoteListening(boolean on) {
+        if (on == remoteListening) {
+            return;
+        }
+        remoteListening = on;
+        if (!resumed) {
+            if (on) {
+                speedSource.start();
+            } else {
+                speedSource.stop();
+            }
+        }
+    }
+
+    /** What the phone's Drive tab shows; speed is null without a recent GPS fix. Main thread. */
+    public RemoteSections.Drive remoteDrive() {
+        long now = SystemClock.elapsedRealtime();
+        RemoteSections.Drive d = new RemoteSections.Drive();
+        if (!filter.isStale(now)) {
+            double kmh = filter.target(now);
+            if (!looping) { // the frame loop isn't running (another page, or in the background): keep gear and trip going here
+                gears.update(kmh);
+                if (now - remoteSampleAt >= 1000) {
+                    trip.sample(kmh, now);
+                    remoteSampleAt = now;
+                }
+            }
+            d.speedKmh = kmh;
+            String mode = GearEstimator.mode(kmh, spec.modeThresholds);
+            d.gear = mode.equals("PARKED") ? "P" : GearEstimator.label(gears.gear());
+            d.mode = mode.charAt(0) + mode.substring(1).toLowerCase(java.util.Locale.ROOT);
+        }
+        d.avgKmh = (double) trip.average();
+        d.maxKmh = (double) trip.max();
+        d.tripSeconds = trip.elapsedMs(now) / 1000;
+        d.place = placeLine;
+        if (weather != null) {
+            d.tempC = weather.temperature;
+            d.weatherCode = weather.code;
+            d.isDay = weather.isDay;
+        }
+        return d;
+    }
+
     // ================================================================ lifecycle
 
     public void onResume() {
@@ -485,7 +545,9 @@ public final class DrivePage extends FrameLayout implements ThemeHost.Listener, 
 
     public void onPause() {
         resumed = false;
-        speedSource.stop();
+        if (!remoteListening) {
+            speedSource.stop();
+        }
         connectivity.stop();
         updateLoop();
     }
@@ -502,6 +564,11 @@ public final class DrivePage extends FrameLayout implements ThemeHost.Listener, 
     public void onPageVisible(boolean v) {
         visible = v;
         updateLoop();
+    }
+
+    @Override
+    public void onPagesMoving(boolean m) {
+        moving = m;
     }
 
     private void updateLoop() {
@@ -670,6 +737,10 @@ public final class DrivePage extends FrameLayout implements ThemeHost.Listener, 
             Choreographer.getInstance().postFrameCallback(this);
             return;
         }
+        if (moving) { // sliding between pages: keep the cached layer, catch up when it settles
+            Choreographer.getInstance().postFrameCallback(this);
+            return;
+        }
         long dt = lastFrame == 0 ? FRAME_MS : Math.min(100, now - lastFrame);
         lastFrame = now;
         boolean gliding = map.tick(now);
@@ -714,6 +785,7 @@ public final class DrivePage extends FrameLayout implements ThemeHost.Listener, 
             if (filter.isStale(now) && map.hasPosition() && !fakeDrive && !fakePlace) {
                 gpsPill.setText(sats > 0 ? "GPS · " + sats + " sats · no fix" : "GPS · searching");
             }
+            showWeatherAge();
         }
         Choreographer.getInstance().postFrameCallback(this);
     }
@@ -812,6 +884,24 @@ public final class DrivePage extends FrameLayout implements ThemeHost.Listener, 
         prev.setColors(text, 0);
         next.setColors(text, 0);
         play.setColors(t.color(Palette.ON_ACCENT), accent);
+    }
+
+    /** Weather older than this means the unit has been offline (it refreshes well within it). */
+    private static final long WEATHER_STALE_MS = 90 * 60_000L;
+
+    /** "Outside · Open-Meteo", or how old the shown weather is once the unit has been offline a while. */
+    private void showWeatherAge() {
+        long age = weatherAt == 0 ? 0 : System.currentTimeMillis() - weatherAt;
+        String s;
+        if (age < WEATHER_STALE_MS) {
+            s = "Outside · Open-Meteo";
+        } else {
+            long min = age / 60_000L;
+            s = "Offline · updated " + (min < 120 ? min + " min" : (min / 60) + " h") + " ago";
+        }
+        if (!s.contentEquals(weatherSource.getText())) {
+            weatherSource.setText(s);
+        }
     }
 
     private void showWeather() {

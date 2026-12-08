@@ -23,6 +23,9 @@ import android.widget.Toast;
 import com.carscreen.launcher.core.NetUtil;
 import com.carscreen.launcher.core.ThemePhase;
 import com.carscreen.launcher.core.ThemeSpec;
+import com.carscreen.launcher.page.AboutSheet;
+import com.carscreen.launcher.page.PairingCard;
+import com.carscreen.launcher.page.RemoteSheet;
 import com.carscreen.launcher.page.AllAppsSheet;
 import com.carscreen.launcher.page.AppsPage;
 import com.carscreen.launcher.page.DrivePage;
@@ -64,6 +67,13 @@ public class MainActivity extends Activity {
     private MediaPage mediaPage;
     private AppsPage appsPage;
     private AllAppsSheet allApps;
+    private AboutSheet about;
+    private PairingCard pairing;
+    private RemoteSheet remoteSheet;
+    private RemoteHub remote;
+    private boolean resumed;
+    private boolean remoteListening;
+    private boolean watchingMedia;
     private boolean askedLocation;
 
     /** The minute tick moves through dawn, day, dusk and night without reopening the launcher. */
@@ -138,6 +148,40 @@ public class MainActivity extends Activity {
                 startSafely(new Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"),
                         "This screen has no notification access setting");
             }
+
+            public void showAbout() {
+                about.show();
+            }
+
+            public int phonesPaired() {
+                return remote == null ? 0 : remote.phones().phoneIds().size();
+            }
+
+            public void showRemote() {
+                remoteSheet.show();
+            }
+        });
+        about = new AboutSheet(this, versionName());
+        remote = RemoteHub.get(this);
+        pairing = new PairingCard(this, new Runnable() {
+            public void run() {
+                remote.phones().cancelPairing();
+            }
+        });
+        remoteSheet = new RemoteSheet(this, new RemoteSheet.Host() {
+            public String address() {
+                String ip = NetUtil.localIpv4();
+                return ip == null ? null : "http://" + ip + ":" + RemoteService.PORT;
+            }
+
+            public com.carscreen.launcher.core.PhoneRegistry phones() {
+                return remote.phones();
+            }
+
+            public void phonesChanged() {
+                remote.events().recheck();
+                appsPage.refreshStatus();
+            }
         });
         allApps = new AllAppsSheet(this, new AllAppsSheet.Host() {
             public void openApp(AppLauncher.App app) {
@@ -167,6 +211,12 @@ public class MainActivity extends Activity {
         canvas.addView(pill, pp);
         canvas.addView(allApps, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        canvas.addView(about, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        canvas.addView(remoteSheet, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        canvas.addView(pairing, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         DesignFrame frame = new DesignFrame(this);
         frame.addView(canvas);
         // "Screen off" covers the whole window, including any margin DesignFrame leaves around the canvas.
@@ -176,12 +226,18 @@ public class MainActivity extends Activity {
         root.addView(controls.offOverlay(), new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         setContentView(root);
+        // A short fade-in on launch (boot, or after the launcher was killed) instead of a hard cut.
+        canvas.setAlpha(0f);
+        canvas.animate().alpha(1f).setDuration(450).setStartDelay(80).start();
 
         readThemeOverride(getIntent());
         themeHost.addListener(drivePage);
         themeHost.addListener(mediaPage);
         themeHost.addListener(appsPage);
         themeHost.addListener(allApps);
+        themeHost.addListener(about);
+        themeHost.addListener(remoteSheet);
+        themeHost.addListener(pairing);
         themeHost.addListener(pill);
         themeHost.addListener(controls);
         controls.addListener(appsPage);
@@ -192,6 +248,41 @@ public class MainActivity extends Activity {
             }
         });
         hideNavBar();
+        remote.setHost(new RemoteHost(this, new RemoteHost.Activity() {
+            public boolean inFront() {
+                return resumed;
+            }
+
+            public void listening(boolean on) {
+                remoteListening = on;
+                drivePage.setRemoteListening(on);
+                watchMedia();
+            }
+
+            public void pairingCode(String code, long untilMs) {
+                boolean already = pairing.showing(); // a refreshed code doesn't pull the launcher forward again
+                controls.wake();
+                pairing.showCode(code, untilMs);
+                if (!resumed && !already) {
+                    // The code is on the launcher: bring it forward (Android allows this with
+                    // "Display over other apps"; otherwise the phone says to open the launcher).
+                    try {
+                        startActivity(new Intent(MainActivity.this, MainActivity.class)
+                                .addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT | Intent.FLAG_ACTIVITY_NEW_TASK));
+                    } catch (RuntimeException e) {
+                        android.util.Log.w("CarScreen", "could not bring the launcher forward", e);
+                    }
+                }
+            }
+
+            public void pairingClosed(boolean paired) {
+                pairing.closed(paired);
+                appsPage.refreshStatus();
+                if (remoteSheet.showing()) {
+                    remoteSheet.refresh();
+                }
+            }
+        }, nowPlaying, themeHost, controls, pager, drivePage, mediaPage, appsPage));
         startRemote();
         readFakeDrive(getIntent());
         if (getIntent() != null && getIntent().getBooleanExtra(EXTRA_DRAWER, false)) {
@@ -265,6 +356,7 @@ public class MainActivity extends Activity {
             showAllApps();
         } else {
             allApps.hide();
+            about.hide();
             // Home pressed while the launcher is showing: back to the Drive page, like a phone launcher.
             if (intent.getStringExtra(EXTRA_THEME) == null && !intent.hasExtra(EXTRA_FAKE_DRIVE)
                     && !intent.hasExtra(EXTRA_FAKE_PLACE)) {
@@ -279,7 +371,8 @@ public class MainActivity extends Activity {
         registerReceiver(timeTick, new IntentFilter(Intent.ACTION_TIME_TICK));
         themeHost.recompute(true);
         askForLocation();
-        nowPlaying.start();
+        resumed = true;
+        watchMedia();
         drivePage.onResume();
         mediaPage.onResume();
         appsPage.onResume();
@@ -295,15 +388,32 @@ public class MainActivity extends Activity {
         } catch (IllegalArgumentException ignored) {
         }
         controls.wake(); // "Screen off" only lasts while the launcher is in front
-        nowPlaying.stop();
+        resumed = false;
+        watchMedia();
         drivePage.onPause();
         mediaPage.onPause();
         appsPage.onPause();
         super.onPause();
     }
 
+    /** Now playing is watched while the launcher is in front, or while a phone remote listens. */
+    private void watchMedia() {
+        boolean want = resumed || remoteListening;
+        if (want && !watchingMedia) {
+            watchingMedia = nowPlaying.start();
+        } else if (!want && watchingMedia) {
+            nowPlaying.stop();
+            watchingMedia = false;
+        } else if (want && resumed) {
+            nowPlaying.stop(); // back in front: re-read the sessions, as before (access may be new)
+            watchingMedia = nowPlaying.start();
+        }
+    }
+
     @Override
     protected void onDestroy() {
+        remote.setHost(null);
+        pairing.hide();
         drivePage.release();
         mediaPage.release();
         appsPage.release();
@@ -339,6 +449,13 @@ public class MainActivity extends Activity {
     public void onBackPressed() {
         if (controls.screenOff()) {
             controls.wake();
+        } else if (pairing.showing()) {
+            remote.phones().cancelPairing();
+            pairing.hide();
+        } else if (remoteSheet.showing()) {
+            remoteSheet.hide();
+        } else if (about.showing()) {
+            about.hide();
         } else if (allApps.showing()) {
             allApps.hide();
         } else if (pager.page() != PAGE_DRIVE) {

@@ -4,15 +4,26 @@ import com.carscreen.launcher.core.AppPicker;
 import com.carscreen.launcher.core.CommandCodec;
 import com.carscreen.launcher.core.ScreenLight;
 import com.carscreen.launcher.core.Hmac;
+import com.carscreen.launcher.core.EventHub;
 import com.carscreen.launcher.core.HttpServer;
+import com.carscreen.launcher.core.JsonObj;
+import com.carscreen.launcher.core.RemoteApi;
+import com.carscreen.launcher.core.RemoteSections;
+import com.carscreen.launcher.core.RemoteState;
 import com.carscreen.launcher.core.MapMath;
 import com.carscreen.launcher.core.NowPlayingFormat;
 import com.carscreen.launcher.core.Pairing;
+import com.carscreen.launcher.core.PhoneRegistry;
 import com.carscreen.launcher.core.Router;
 import com.carscreen.launcher.core.Theme;
 import com.carscreen.launcher.core.JsonLite;
 import com.carscreen.launcher.core.GearEstimator;
 import com.carscreen.launcher.core.SpeedFilter;
+import com.carscreen.launcher.core.StaticFiles;
+import com.carscreen.launcher.core.QrCode;
+import com.carscreen.launcher.core.NavIntent;
+import com.carscreen.launcher.core.RemoteActions;
+import com.carscreen.launcher.core.Http;
 import com.carscreen.launcher.core.Spectrum;
 import com.carscreen.launcher.core.TripStats;
 import com.carscreen.launcher.core.Weather;
@@ -57,38 +68,11 @@ public final class AllTests {
         return Math.abs(a - b) <= eps;
     }
 
-    static final class FakeActions implements Router.Actions {
-        final List<String> calls = new ArrayList<>();
-        boolean result = true;
-
-        public boolean launch(String t) {
-            calls.add("launch:" + t);
-            return result;
-        }
-
-        public boolean mediaKey(String k) {
-            calls.add("key:" + k);
-            return result;
-        }
-
-        public boolean volume(String d) {
-            calls.add("vol:" + d);
-            return result;
-        }
-
-        public String statusJson() {
-            return "{\"ok\":true,\"version\":\"test\",\"overlay\":false}";
-        }
-    }
-
     private static String body(Router.Response r) {
         return new String(r.body, StandardCharsets.UTF_8);
     }
 
     public static void main(String[] args) throws Exception {
-        String html = args.length > 0
-                ? new String(Files.readAllBytes(Paths.get(args[0])), StandardCharsets.UTF_8)
-                : "<html>test</html>";
         mapMath();
         theme();
         sun();
@@ -104,9 +88,12 @@ public final class AllTests {
         appsPage();
         nowPlaying();
         protocol();
-        router(html);
-        server(html);
-        remotePage(html);
+        server();
+        remoteState();
+        remotePairing();
+        remoteApp();
+        remoteCar();
+        remoteActions();
         System.out.println();
         System.out.println(passed + " passed, " + failed + " failed");
         if (failed > 0) {
@@ -641,58 +628,24 @@ public final class AllTests {
         return new String(a);
     }
 
-    private static void router(String html) {
-        FakeActions a = new FakeActions();
-        Router.Response r = Router.handle("GET", "/", a, html);
-        check(r.code == 200 && body(r).equals(html) && r.type.startsWith("text/html"), "router: GET / serves the remote page");
-        check(Router.handle("POST", "/", a, html).code == 405, "router: POST / is refused");
-        r = Router.handle("GET", "/api/status", a, html);
-        check(r.code == 200 && body(r).contains("\"version\""), "router: status returns JSON");
-
-        r = Router.handle("POST", "/api/launch?t=youtube", a, html);
-        check(r.code == 200 && body(r).contains("\"ok\":true") && a.calls.contains("launch:youtube"), "router: launch youtube");
-        a.calls.clear();
-        r = Router.handle("POST", "/api/launch?t=evil", a, html);
-        check(r.code == 400 && a.calls.isEmpty(), "router: unknown launch target is rejected and not run");
-        check(Router.handle("GET", "/api/launch?t=youtube", a, html).code == 405, "router: launch needs POST");
-        r = Router.handle("POST", "/api/launch?t=you%74ube", a, html);
-        check(r.code == 200 && a.calls.contains("launch:youtube"), "router: URL-encoded target is decoded");
-        a.calls.clear();
-        r = Router.handle("POST", "/api/launch?t=%zz", a, html);
-        check(r.code == 400 && a.calls.isEmpty(), "router: malformed escape is a 400, not a crash");
-        check(Router.handle("POST", "/api/launch", a, html).code == 400, "router: missing target is a 400");
-
-        r = Router.handle("POST", "/api/key?k=next", a, html);
-        check(r.code == 200 && a.calls.contains("key:next"), "router: media key next");
-        check(Router.handle("POST", "/api/key?k=eject", a, html).code == 400, "router: unknown media key rejected");
-        r = Router.handle("POST", "/api/vol?d=up", a, html);
-        check(r.code == 200 && a.calls.contains("vol:up"), "router: volume up");
-        check(Router.handle("POST", "/api/vol?d=sideways", a, html).code == 400, "router: bad volume direction rejected");
-
-        a.result = false;
-        r = Router.handle("POST", "/api/launch?t=spotify", a, html);
-        check(r.code == 200 && body(r).contains("\"ok\":false"), "router: missing app reports ok:false");
-        check(Router.handle("GET", "/nope", a, html).code == 404, "router: unknown path is a 404");
-
-        check(Router.jsonString("a\"b\\c\n").equals("\"a\\\"b\\\\c\\n\""), "router: JSON strings are escaped");
-        check(Router.jsonString(null).equals("null"), "router: null JSON string");
-    }
-
-    private static void server(String html) throws Exception {
-        FakeActions a = new FakeActions();
-        HttpServer s = new HttpServer(0, a, html);
+    /** The HTTP server itself: requests reach the handler, bad requests are answered, it keeps going. */
+    private static void server() throws Exception {
+        final List<String> seen = new ArrayList<>();
+        HttpServer s = new HttpServer(0, new Http.Handler() {
+            public Router.Response handle(Http.Request r) {
+                seen.add(r.method + " " + r.path + " " + r.param("t"));
+                return r.path.equals("/hi") ? Router.json(200, "{\"ok\":true}") : Router.json(404, "{\"ok\":false}");
+            }
+        });
         s.start();
         int port = s.port();
         try {
-            HttpURLConnection c = open(port, "/", "GET");
-            check(c.getResponseCode() == 200 && read(c.getInputStream()).equals(html), "server: serves the remote page over HTTP");
-
-            c = open(port, "/api/launch?t=maps", "POST");
+            HttpURLConnection c = open(port, "/hi?t=you%74ube", "POST");
             check(c.getResponseCode() == 200 && read(c.getInputStream()).contains("\"ok\":true")
-                    && a.calls.contains("launch:maps"), "server: POST launch reaches the action");
+                    && seen.contains("POST /hi youtube"), "server: a request reaches the handler, query decoded");
 
             c = open(port, "/missing", "GET");
-            check(c.getResponseCode() == 404, "server: unknown path is a 404");
+            check(c.getResponseCode() == 404, "server: the handler's 404 is passed on");
 
             try (Socket raw = new Socket("127.0.0.1", port)) {
                 OutputStream o = raw.getOutputStream();
@@ -702,40 +655,658 @@ public final class AllTests {
                 check(reply.startsWith("HTTP/1.1 400"), "server: garbage request gets a 400");
             }
 
-            c = open(port, "/api/status", "GET");
+            c = open(port, "/hi", "GET");
             check(c.getResponseCode() == 200, "server: still serving after a bad request");
         } finally {
             s.stop();
         }
+        check(Router.jsonString("a\"b\\c\n").equals("\"a\\\"b\\\\c\\n\""), "router: JSON strings are escaped");
+        check(Router.jsonString(null).equals("null"), "router: null JSON string");
     }
 
-    /** Every button on the remote page must map to something the router accepts. */
-    private static void remotePage(String html) {
-        check(html.contains("name=\"viewport\""), "page: has a mobile viewport");
-        check(html.contains("apple-mobile-web-app-capable"), "page: can be added to the iPhone home screen");
-        boolean allKnown = true;
-        int count = 0;
-        Matcher m = Pattern.compile("data-t=\"([^\"]+)\"").matcher(html);
-        while (m.find()) {
-            count++;
-            if (!Router.TARGETS.contains(m.group(1))) {
-                allKnown = false;
-                System.out.println("  unknown target on page: " + m.group(1));
+    /** Phone remote, step 1: state format, change-only updates, the event hub, the API and streams. */
+    private static void remoteState() throws Exception {
+        JsonObj o = new JsonObj().put("a", "x\"y").put("n", 3).put("d", 2.5).put("whole", 4.0)
+                .put("nan", Double.NaN).put("none", null).put("list", java.util.Arrays.asList(1, "b"))
+                .put("inner", new JsonObj().put("ok", true));
+        Map<?, ?> parsed = (Map<?, ?>) JsonLite.parse(o.toString());
+        check(parsed.get("a").equals("x\"y") && parsed.get("d").equals(2.5) && o.toString().contains("\"whole\":4,")
+                && parsed.get("nan") == null && parsed.containsKey("none")
+                && ((List<?>) parsed.get("list")).size() == 2 && ((Map<?, ?>) parsed.get("inner")).get("ok").equals(true),
+                "remote: JSON writer output parses back, NaN becomes null, whole numbers have no .0");
+
+        RemoteSections.Track t = new RemoteSections.Track();
+        t.title = "Song";
+        t.artist = "Artist";
+        t.source = "Spotify · this screen";
+        t.durationMs = 200000;
+        t.positionMs = -5;
+        t.canSeek = true;
+        t.playing = true;
+        for (int i = 0; i < 8; i++) {
+            t.upNext.add("Next " + i);
+        }
+        Map<?, ?> np = (Map<?, ?>) JsonLite.parse(RemoteSections.nowPlaying(t).toString());
+        check(np.get("active").equals(true) && np.get("positionMs").equals(0.0) && np.get("canSeek").equals(true)
+                && ((List<?>) np.get("upNext")).size() == 5 && np.containsKey("shuffle") && np.get("shuffle") == null,
+                "remote: now playing clamps position, keeps 5 up-next, shows missing shuffle as null");
+        check(RemoteSections.nothingPlaying().toString().equals("{\"active\":false}")
+                && RemoteSections.nowPlaying(null).toString().equals("{\"active\":false}"), "remote: nothing playing");
+        check(RemoteSections.volume(40, 30, false).toString().equals("{\"level\":30,\"max\":30,\"muted\":false}"),
+                "remote: volume is clamped to its max");
+        RemoteSections.Drive d = new RemoteSections.Drive();
+        Map<?, ?> dr = (Map<?, ?>) JsonLite.parse(RemoteSections.drive(d).toString());
+        check(dr.containsKey("speedKmh") && dr.get("speedKmh") == null && dr.get("tempC") == null,
+                "remote: no GPS fix and no weather are null, not zero");
+        d.speedKmh = 46.6;
+        check(RemoteSections.drive(d).toString().contains("\"speedKmh\":47"), "remote: speed is rounded");
+        check(RemoteSections.screen("drive", "auto", ThemePhase.NIGHT, true, null, false).toString()
+                        .equals("{\"page\":\"drive\",\"theme\":\"auto\",\"phase\":\"night\",\"nightMode\":true,\"brightness\":null,\"screenOff\":false}"),
+                "remote: screen section");
+
+        RemoteState s1 = new RemoteState().put("volume", RemoteSections.volume(5, 30, false))
+                .put("screen", RemoteSections.screen("drive", "day", ThemePhase.DAY, false, 80, false));
+        RemoteState same = new RemoteState().put("volume", RemoteSections.volume(5, 30, false))
+                .put("screen", RemoteSections.screen("drive", "day", ThemePhase.DAY, false, 80, false));
+        RemoteState s2 = new RemoteState().put("volume", RemoteSections.volume(6, 30, false))
+                .put("screen", RemoteSections.screen("drive", "day", ThemePhase.DAY, false, 80, false));
+        check(same.diffJson(s1, 2) == null, "remote: an unchanged state has no diff");
+        check(s2.diffJson(s1, 2).equals("{\"rev\":2,\"volume\":{\"level\":6,\"max\":30,\"muted\":false}}"),
+                "remote: a volume change sends only the volume section");
+        check(s1.changed(null).size() == 2 && s1.toJson(1).startsWith("{\"rev\":1,\"volume\""),
+                "remote: the first state sends every section");
+
+        EventHub hub = new EventHub();
+        final List<String> got = new ArrayList<>();
+        EventHub.Sink rec = new EventHub.Sink() {
+            public boolean offer(String e, String data) {
+                got.add(e + ":" + data);
+                return true;
+            }
+
+            public void close() {
+            }
+        };
+        check(hub.snapshotJson() == null && hub.subscribe(rec) && got.isEmpty(), "remote: no snapshot before the first publish");
+        check(hub.publish(s1) == 1 && hub.publish(same) == 1 && hub.publish(s2) == 2 && got.size() == 2
+                && got.get(1).startsWith("diff:{\"rev\":2,\"volume\""), "remote: the hub sends changes only and counts revisions");
+        final boolean[] closed = {false};
+        EventHub.Sink dead = new EventHub.Sink() {
+            public boolean offer(String e, String data) {
+                return e != null; // takes the snapshot, then stops taking messages
+            }
+
+            public void close() {
+                closed[0] = true;
+            }
+        };
+        check(hub.subscribe(dead) && hub.streams() == 2, "remote: a new listener gets the snapshot");
+        hub.heartbeat();
+        check(hub.streams() == 1 && closed[0], "remote: a listener that stops taking messages is dropped and closed");
+        check(hub.subscribe(rec) && hub.subscribe(rec) && !hub.subscribe(rec) && hub.streams() == EventHub.MAX_STREAMS,
+                "remote: at most " + EventHub.MAX_STREAMS + " listeners");
+        hub.closeAll();
+        check(hub.streams() == 0, "remote: closeAll drops everyone");
+
+        // The API over a real socket: auth, state, images, fallback, and live streams.
+        final EventHub live = new EventHub();
+        PhoneRegistry reg = new PhoneRegistry("screen-test", new MemStore());
+        String tok = pairForTest(reg, "phone-test-0001");
+        RemoteApi api = new RemoteApi(live, reg,
+                new RemoteApi.Images() {
+                    public byte[] art() {
+                        return null;
+                    }
+
+                    public byte[] icon(String id) {
+                        return id.equals("maps") ? new byte[]{1, 2, 3} : null;
+                    }
+                },
+                null, "Test car", "test",
+                new Http.Handler() {
+                    public Router.Response handle(Http.Request r) {
+                        return Router.json(404, "{\"ok\":false,\"error\":\"not_found\"}");
+                    }
+                });
+        HttpServer srv = new HttpServer(0, api);
+        srv.start();
+        int port = srv.port();
+        List<Socket> streams = new ArrayList<>();
+        try {
+            check(open(port, "/api/state", "GET").getResponseCode() == 401
+                    && open(port, "/api/state?t=bad", "GET").getResponseCode() == 401
+                    && open(port, "/api/events", "GET").getResponseCode() == 401, "remote api: reads need a valid token");
+            check(open(port, "/api/state?t=" + tok + "", "GET").getResponseCode() == 503, "remote api: 503 before the first state");
+            live.publish(s1);
+            HttpURLConnection c = open(port, "/api/state?t=" + tok + "", "GET");
+            String body = c.getResponseCode() == 200 ? read(c.getInputStream()) : "";
+            String bare = s1.toJson(1);
+            check(body.startsWith(bare.substring(0, bare.length() - 1) + ",\"now\":") && body.endsWith("}"),
+                    "remote api: serves the snapshot, with the car's clock");
+            check(open(port, "/api/state?t=" + tok + "", "POST").getResponseCode() == 405, "remote api: state is read-only");
+            c = open(port, "/api/icon?t=" + tok + "&id=maps", "GET");
+            check(c.getResponseCode() == 200 && c.getContentType().equals("image/png"), "remote api: serves an app icon");
+            check(open(port, "/api/icon?t=" + tok + "&id=nope", "GET").getResponseCode() == 404
+                    && open(port, "/api/icon?t=" + tok + "&id=..%20x", "GET").getResponseCode() == 400
+                    && open(port, "/api/art?t=" + tok + "", "GET").getResponseCode() == 404, "remote api: unknown icon, bad id, no art");
+            check(open(port, "/", "GET").getResponseCode() == 404 && open(port, "/api/launch?t=maps", "POST").getResponseCode() == 404,
+                    "remote api: other paths go to the fallback; the old open routes are gone");
+
+            String[] toks = {tok, pairForTest(reg, "phone-test-0002"), pairForTest(reg, "phone-test-0003"),
+                    pairForTest(reg, "phone-test-0004")};
+            for (int i = 0; i < EventHub.MAX_STREAMS; i++) {
+                Socket sock = new Socket("127.0.0.1", port);
+                sock.setSoTimeout(3000);
+                sock.getOutputStream().write(("GET /api/events?t=" + toks[i] + " HTTP/1.1\r\nHost: x\r\n\r\n").getBytes(StandardCharsets.ISO_8859_1));
+                sock.getOutputStream().flush();
+                streams.add(sock);
+            }
+            String first = readUntil(streams.get(0).getInputStream(), "\n\n", "event: state");
+            check(first.startsWith("HTTP/1.1 200") && first.contains("text/event-stream") && first.contains("\"rev\":1"),
+                    "remote api: a stream opens with the full state");
+            for (int i = 1; i < streams.size(); i++) {
+                readUntil(streams.get(i).getInputStream(), "\n\n", "event: state");
+            }
+            c = open(port, "/api/state?t=" + tok + "", "GET");
+            check(c.getResponseCode() == 200 && live.streams() == EventHub.MAX_STREAMS,
+                    "remote api: normal requests still answer with " + EventHub.MAX_STREAMS + " streams open");
+            check(open(port, "/api/events?t=" + toks[3] + "", "GET").getResponseCode() == 503, "remote api: one stream too many gets a 503");
+
+            long t0 = System.nanoTime();
+            live.publish(s2);
+            String diff = readUntil(streams.get(0).getInputStream(), "\n\n", "event: diff");
+            long ms = (System.nanoTime() - t0) / 1_000_000;
+            check(diff.contains("\"rev\":2,\"volume\"") && !diff.contains("\"screen\"") && ms < 300,
+                    "remote api: a change reaches the phone in " + ms + " ms, changed section only");
+
+            streams.get(0).close();
+            long until = System.currentTimeMillis() + 3000;
+            while (live.streams() == EventHub.MAX_STREAMS && System.currentTimeMillis() < until) {
+                live.publish(live.rev() % 2 == 0 ? s1 : s2); // writing to the closed stream fails and frees its slot
+                Thread.sleep(20);
+            }
+            check(live.streams() < EventHub.MAX_STREAMS, "remote api: a phone that leaves frees its stream slot");
+
+            int before = live.streams();
+            Socket again = new Socket("127.0.0.1", port);
+            again.setSoTimeout(3000);
+            streams.add(again);
+            again.getOutputStream().write(("GET /api/events?t=" + toks[1] + " HTTP/1.1\r\nHost: x\r\n\r\n").getBytes(StandardCharsets.ISO_8859_1));
+            readUntil(again.getInputStream(), "\n\n", "event: state");
+            check(live.streams() == before && read(streams.get(1).getInputStream()).length() >= 0,
+                    "remote api: a phone's new stream replaces its old one (a vanished phone can't hold a place)");
+            reg.forget("phone-test-0003");
+            live.recheck();
+            check(live.streams() == before - 1, "remote api: forgetting a phone closes its stream at once");
+
+            try (Socket big = new Socket("127.0.0.1", port)) {
+                big.setSoTimeout(3000);
+                big.getOutputStream().write("POST /api/launch?t=maps HTTP/1.1\r\nContent-Length: 70000\r\n\r\n"
+                        .getBytes(StandardCharsets.ISO_8859_1));
+                big.getOutputStream().flush();
+                check(read(big.getInputStream()).startsWith("HTTP/1.1 413"), "remote api: a body over 64 KB gets a 413");
+            }
+        } finally {
+            for (Socket sock : streams) {
+                sock.close();
+            }
+            srv.stop();
+        }
+    }
+
+    /** Reads until the text contains {@code want} and ends with {@code end}; fails after the socket timeout. */
+    private static String readUntil(InputStream in, String end, String want) throws IOException {
+        StringBuilder b = new StringBuilder();
+        int ch;
+        while ((ch = in.read()) != -1) {
+            b.append((char) ch);
+            String s = b.toString();
+            if (s.contains(want) && s.endsWith(end)) {
+                return s;
             }
         }
-        check(count >= 8 && allKnown, "page: every app button targets a known launch id (" + count + ")");
-        m = Pattern.compile("data-key=\"([^\"]+)\"").matcher(html);
-        boolean keysOk = true;
-        while (m.find()) {
-            keysOk &= Router.KEYS.contains(m.group(1));
+        return b.toString();
+    }
+
+    /** A PhoneRegistry store in memory, so a "restart" is a new registry on the same store. */
+    static final class MemStore implements PhoneRegistry.Store {
+        String data;
+
+        public String read() {
+            return data;
         }
-        check(keysOk, "page: every media button sends a known key");
-        m = Pattern.compile("data-vol=\"([^\"]+)\"").matcher(html);
-        boolean volOk = true;
-        while (m.find()) {
-            volOk &= Router.VOLUMES.contains(m.group(1));
+
+        public void write(String d) {
+            data = d;
         }
-        check(volOk, "page: every volume button sends a known direction");
+    }
+
+    /** Pairs a phone the way the phone app does and returns its read token. */
+    private static String pairForTest(PhoneRegistry reg, String phoneId) {
+        final String[] shown = new String[1];
+        reg.setListener(new PhoneRegistry.Listener() {
+            public void codeShown(String code, long until) {
+                shown[0] = code;
+            }
+
+            public void codeClosed(boolean paired) {
+            }
+        });
+        reg.startPairing(phoneId);
+        byte[] key = Pairing.deriveKey(shown[0], reg.screenId(), phoneId);
+        reg.finishPairing(phoneId, PhoneRegistry.token(key, "pair|" + phoneId));
+        reg.setListener(null);
+        return PhoneRegistry.token(key, "read");
+    }
+
+    /** Phone remote, step 2: pairing, read tokens, signed commands, replay protection, free-text args. */
+    /** The phone app's files as the car serves them, and the clock the phone uses for track positions. */
+    private static void remoteApp() throws Exception {
+        StaticFiles files = new StaticFiles(new StaticFiles.Assets() {
+            public byte[] read(String path) {
+                try {
+                    return Files.readAllBytes(Paths.get("app/assets").resolve(path));
+                } catch (IOException e) {
+                    return null;
+                }
+            }
+        }, true);
+        Map<String, String> none = new java.util.HashMap<>();
+        String index = new String(files.handle(new Http.Request("GET", "/", none, "")).body, StandardCharsets.UTF_8);
+        check(index.contains("apple-mobile-web-app-title\" content=\"Car Remote"), "remote app: / is the Car Remote page");
+        Matcher m = Pattern.compile("(?:src|href)=\"(/[^\"]*)\"").matcher(index);
+        int linked = 0;
+        boolean allServed = true;
+        while (m.find()) {
+            linked++;
+            Router.Response r = files.handle(new Http.Request("GET", m.group(1), none, ""));
+            if (r.code != 200 || r.body.length == 0) {
+                allServed = false;
+                System.out.println("  not served: " + m.group(1));
+            }
+        }
+        check(linked >= 7 && allServed, "remote app: every file the page links to is served");
+        for (String p : new String[] {"/app.js", "/store.js", "/crypto.js", "/app.css", "/manifest.json", "/theme.json",
+                "/icon-512.png", "/fonts/SpaceGrotesk.ttf"}) {
+            Router.Response r = files.handle(new Http.Request("GET", p, none, ""));
+            check(r.code == 200 && r.body.length > 0, "remote app: serves " + p);
+        }
+        Router.Response js = files.handle(new Http.Request("GET", "/app.js", none, ""));
+        Router.Response font = files.handle(new Http.Request("GET", "/fonts/Inter.ttf", none, ""));
+        check(js.type.startsWith("text/javascript") && js.maxAge == 0 && font.type.equals("font/ttf") && font.maxAge > 0,
+                "remote app: code is never cached, fonts are");
+        check(files.handle(new Http.Request("GET", "/../build.sh", none, "")).code == 404
+                        && files.handle(new Http.Request("GET", "/remote/app.js", none, "")).code == 404
+                        && files.handle(new Http.Request("GET", "/fonts/", none, "")).code == 404,
+                "remote app: only the listed files, no paths into the assets");
+        check(files.handle(new Http.Request("POST", "/app.js", none, "")).code == 405, "remote app: files are read-only");
+
+        EventHub hub = new EventHub();
+        long before = System.currentTimeMillis();
+        hub.publish(new RemoteState().put("volume", RemoteSections.volume(3, 30, false)));
+        Map<?, ?> snap = (Map<?, ?>) JsonLite.parse(hub.snapshotJson());
+        long now = ((Number) snap.get("now")).longValue();
+        check(now >= before && now <= System.currentTimeMillis() && snap.containsKey("volume"),
+                "remote app: the snapshot carries the car's clock");
+        RemoteSections.Track t = new RemoteSections.Track();
+        t.title = "x";
+        t.durationMs = 1000;
+        String unknown = RemoteSections.nowPlaying(t).toString();
+        t.positionAt = 1234;
+        check(unknown.contains("\"positionAt\":null") && RemoteSections.nowPlaying(t).toString().contains("\"positionAt\":1234"),
+                "remote app: a track says when its position was measured, or null");
+    }
+
+    /** The car side's pure parts: the address QR code, Send to car, and the steady track position. */
+    private static void remoteCar() throws Exception {
+        List<?> vectors = (List<?>) JsonLite.parse(new String(Files.readAllBytes(Paths.get("tests/vectors/qr.json")),
+                StandardCharsets.UTF_8));
+        int exact = 0;
+        int forced = 0;
+        for (Object o : vectors) {
+            Map<?, ?> v = (Map<?, ?>) o;
+            String text = (String) v.get("text");
+            boolean auto = Boolean.TRUE.equals(v.get("auto"));
+            int mask = ((Number) v.get("mask")).intValue();
+            List<?> rows = (List<?>) v.get("rows");
+            boolean[][] got = QrCode.encode(text, auto ? -1 : mask);
+            boolean same = got != null && got.length == rows.size();
+            for (int y = 0; same && y < got.length; y++) {
+                String r = (String) rows.get(y);
+                for (int x = 0; same && x < got[y].length; x++) {
+                    same = got[y][x] == (r.charAt(x) == '1');
+                }
+            }
+            if (same) {
+                if (auto) {
+                    exact++;
+                } else {
+                    forced++;
+                }
+            } else {
+                System.out.println("  QR differs: " + (auto ? "auto mask" : "mask " + mask) + " for " + text.length() + " bytes");
+            }
+        }
+        check(forced == 8, "qr: every mask matches the reference encoder (" + forced + "/8)");
+        check(exact == 4, "qr: versions 1, 2, 4 and 6 match the reference, mask choice included (" + exact + "/4)");
+        check(QrCode.encode("", -1) == null && QrCode.encode(new String(new char[QrCode.MAX_BYTES + 1]).replace('\0', 'a')) == null
+                && QrCode.encode(new String(new char[QrCode.MAX_BYTES]).replace('\0', 'a')).length == 41,
+                "qr: empty and too long are refused, the longest fits version 6");
+
+        NavIntent.Target t = NavIntent.parse("https://maps.app.goo.gl/AbC123");
+        check(t != null && t.link && t.uri.equals("https://maps.app.goo.gl/AbC123"), "nav: a Google Maps short link is opened as a link");
+        t = NavIntent.parse("google.com/maps/place/Lahore");
+        check(t != null && t.link && t.uri.equals("https://google.com/maps/place/Lahore"), "nav: a long link without https gets it");
+        t = NavIntent.parse("https://maps.apple.com/?daddr=Liberty+Market,Lahore&dirflg=d");
+        check(t != null && !t.link && t.uri.equals("google.navigation:q=Liberty%20Market,Lahore"),
+                "nav: an Apple Maps link becomes navigation to its destination");
+        t = NavIntent.parse("https://maps.apple.com/?ll=31.5204,74.3587&q=Pin");
+        check(t != null && t.uri.equals("google.navigation:q=31.5204,74.3587") && t.geoUri.startsWith("geo:31.5204,74.3587"),
+                "nav: Apple Maps coordinates are used as coordinates");
+        t = NavIntent.parse(" 31.5204 , 74.3587 ");
+        check(t != null && t.uri.equals("google.navigation:q=31.5204,74.3587"), "nav: typed coordinates");
+        t = NavIntent.parse("مال روڈ، لاہور");
+        check(t != null && t.uri.startsWith("google.navigation:q=%D9%85") && !t.uri.contains(" "), "nav: Urdu text is encoded");
+        t = NavIntent.parse("Gulberg\nIII &amp; more");
+        check(t != null && t.uri.equals("google.navigation:q=Gulberg%20III%20%26amp%3B%20more"), "nav: one line, everything escaped");
+        check(NavIntent.parse("   ") == null && NavIntent.parse(null) == null && NavIntent.parse("https://maps.apple.com/") == null,
+                "nav: nothing usable is refused");
+        check(NavIntent.parse("95.0, 10").uri.equals("google.navigation:q=95.0,%2010"),
+                "nav: out-of-range numbers are treated as text");
+
+        RemoteSections.Track a = new RemoteSections.Track();
+        a.title = "Song";
+        a.pkg = "p";
+        a.durationMs = 200000;
+        a.playing = true;
+        a.positionMs = 10000;
+        a.positionAt = 1000000;
+        RemoteSections.Track b = copy(a);
+        b.positionMs = 10250;
+        b.positionAt = 1000250;
+        RemoteSections.keepSteady(b, a);
+        check(b.positionMs == 10000 && b.positionAt == 1000000, "remote: a track playing on keeps its reported position");
+        RemoteSections.Track c = copy(a);
+        c.positionMs = 60000;
+        c.positionAt = 1000250;
+        RemoteSections.keepSteady(c, a);
+        check(c.positionMs == 60000, "remote: a seek is a new position");
+        RemoteSections.Track d = copy(a);
+        d.playing = false;
+        d.positionAt = 1000250;
+        RemoteSections.keepSteady(d, a);
+        check(d.positionAt == 1000250, "remote: a pause is reported");
+        check(RemoteSections.nowPlaying(b).toString().equals(RemoteSections.nowPlaying(a).toString()),
+                "remote: so the section doesn't change and nothing is sent");
+    }
+
+    private static RemoteSections.Track copy(RemoteSections.Track a) {
+        RemoteSections.Track t = new RemoteSections.Track();
+        t.title = a.title;
+        t.pkg = a.pkg;
+        t.durationMs = a.durationMs;
+        t.playing = a.playing;
+        t.positionMs = a.positionMs;
+        t.positionAt = a.positionAt;
+        return t;
+    }
+
+    /** Records each call the phone's commands make on the car. */
+    static final class RecordingCar implements RemoteActions.Car {
+        final List<String> calls = new ArrayList<>();
+
+        private boolean rec(String c) {
+            calls.add(c);
+            return true;
+        }
+
+        public boolean play() { return rec("play"); }
+        public boolean pause() { return rec("pause"); }
+        public boolean toggle() { return rec("toggle"); }
+        public boolean next() { return rec("next"); }
+        public boolean prev() { return rec("prev"); }
+        public boolean seek(long ms) { return rec("seek:" + ms); }
+        public boolean shuffle() { return rec("shuffle"); }
+        public boolean repeat() { return rec("repeat"); }
+        public boolean volume(int level) { return rec("volume:" + level); }
+        public boolean mute(boolean on) { return rec("mute:" + on); }
+        public boolean source(String id) { return rec("source:" + id); }
+        public boolean equaliser() { return rec("equaliser"); }
+        public boolean page(String page) { return rec("page:" + page); }
+        public boolean theme(ThemePhase phase) { return rec("theme:" + phase); }
+        public boolean night(boolean on) { return rec("night:" + on); }
+        public boolean brightness(Integer percent) { return rec("brightness:" + percent); }
+        public boolean screenOff(boolean off) { return rec("screenOff:" + off); }
+        public boolean launch(String key) { return rec("launch:" + key); }
+        public boolean navigate(NavIntent.Target t) { return rec("navigate:" + t.uri); }
+        public boolean home() { return rec("home"); }
+    }
+
+    /** Phone remote, step 4: every command calls the right thing with the right value; bad ones don't. */
+    private static void remoteActions() {
+        String[][] good = {
+                {"play", "", "play"}, {"pause", "", "pause"}, {"toggle", "", "toggle"}, {"next", "", "next"},
+                {"prev", "", "prev"}, {"seek", "61000", "seek:61000"}, {"shuffle", "toggle", "shuffle"},
+                {"repeat", "off", "repeat"}, {"vol", "12", "volume:12"}, {"mute", "on", "mute:true"},
+                {"mute", "off", "mute:false"}, {"source", "spotify", "source:spotify"}, {"eq", "_", "equaliser"},
+                {"page", "media", "page:media"}, {"theme", "auto", "theme:null"}, {"theme", "dusk", "theme:DUSK"},
+                {"night", "on", "night:true"}, {"bright", "auto", "brightness:null"}, {"bright", "40", "brightness:40"},
+                {"screen", "off", "screenOff:true"}, {"screen", "on", "screenOff:false"},
+                {"launch", CommandCodec.hexArg("com.spotify.music/.MainActivity"), "launch:com.spotify.music/.MainActivity"},
+                {"launch", CommandCodec.hexArg("maps"), "launch:maps"},
+                {"nav", CommandCodec.hexArg("Liberty Market"), "navigate:google.navigation:q=Liberty%20Market"},
+                {"home", "_", "home"},
+        };
+        int ok = 0;
+        for (String[] g : good) {
+            RecordingCar car = new RecordingCar();
+            Boolean r = RemoteActions.run(car, g[0], g[1]);
+            if (Boolean.TRUE.equals(r) && car.calls.size() == 1 && car.calls.get(0).equals(g[2])) {
+                ok++;
+            } else {
+                System.out.println("  " + g[0] + " " + g[1] + " -> " + r + " " + car.calls);
+            }
+        }
+        check(ok == good.length, "actions: every command calls the right thing with the right value (" + ok + "/" + good.length + ")");
+
+        String[][] bad = {
+                {"seek", "-5"}, {"seek", "1e3"}, {"seek", ""}, {"vol", "99999"}, {"vol", "x"}, {"mute", "maybe"},
+                {"source", "../x"}, {"source", "Spotify"}, {"page", "settings"}, {"theme", "noon"}, {"night", "1"},
+                {"bright", "5"}, {"bright", "101"}, {"bright", "0040"}, {"screen", ""},
+                {"launch", "zz"}, {"launch", CommandCodec.hexArg("a b")}, {"launch", "4D"},
+                {"nav", CommandCodec.hexArg("   ")}, {"nav", "abc"},
+        };
+        int refused = 0;
+        for (String[] b : bad) {
+            RecordingCar car = new RecordingCar();
+            Boolean r = RemoteActions.run(car, b[0], b[1]);
+            if (Boolean.FALSE.equals(r) && car.calls.isEmpty()) {
+                refused++;
+            } else {
+                System.out.println("  not refused: " + b[0] + " " + b[1] + " -> " + r + " " + car.calls);
+            }
+        }
+        check(refused == bad.length, "actions: bad arguments are refused before they reach the car (" + refused + "/" + bad.length + ")");
+        RecordingCar car = new RecordingCar();
+        check(RemoteActions.run(car, "preset", "rock") == null && RemoteActions.run(car, "reboot", "") == null
+                && RemoteActions.run(car, "forget", "_") == null && car.calls.isEmpty(),
+                "actions: unknown actions are refused (and forget is the server's, not the car's)");
+    }
+
+    private static void remotePairing() throws Exception {
+        check(CommandCodec.fromHexArg(CommandCodec.hexArg("Badshahi Mosque, Lahore")).equals("Badshahi Mosque, Lahore")
+                && CommandCodec.fromHexArg(CommandCodec.hexArg("بادشاہی مسجد")).equals("بادشاہی مسجد"),
+                "pairing: free-text args round-trip as hex, Urdu included");
+        boolean tooLong = false;
+        try {
+            CommandCodec.hexArg(new String(new char[257]).replace('\0', 'a'));
+        } catch (IllegalArgumentException e) {
+            tooLong = true;
+        }
+        check(tooLong && CommandCodec.fromHexArg("4") == null && CommandCodec.fromHexArg("4G") == null
+                && CommandCodec.fromHexArg("4A") == null && CommandCodec.fromHexArg("ff") == null,
+                "pairing: over-long text, odd length, non-hex, uppercase and invalid UTF-8 are refused");
+
+        final long[] now = {1_000_000L};
+        PhoneRegistry.Clock clock = new PhoneRegistry.Clock() {
+            public long nowMs() {
+                return now[0];
+            }
+        };
+        MemStore store = new MemStore();
+        PhoneRegistry reg = new PhoneRegistry("screen-ABC123", store, clock, new java.util.Random(7));
+        final List<String> events = new ArrayList<>();
+        final String[] code = new String[1];
+        reg.setListener(new PhoneRegistry.Listener() {
+            public void codeShown(String c, long until) {
+                code[0] = c;
+                events.add("shown");
+            }
+
+            public void codeClosed(boolean paired) {
+                events.add(paired ? "paired" : "closed");
+            }
+        });
+        String phone = "phone-XYZ789";
+        check(reg.startPairing("bad id!") == PhoneRegistry.Start.BAD_PHONE && reg.startPairing("short") == PhoneRegistry.Start.BAD_PHONE,
+                "pairing: a malformed phone id is refused");
+        check(reg.finishPairing(phone, repeat64('0')) == PhoneRegistry.Result.NO_PAIRING, "pairing: finishing with no code shown");
+        check(reg.startPairing(phone) == PhoneRegistry.Start.SHOWN && code[0].matches("\\d{6}") && reg.pairingOpen(), "pairing: a 6-digit code is shown");
+        byte[] key = Pairing.deriveKey(code[0], "screen-ABC123", phone);
+        String proof = PhoneRegistry.token(key, "pair|" + phone);
+        check(reg.finishPairing("phone-OTHER01", proof) == PhoneRegistry.Result.NO_PAIRING, "pairing: another phone can't finish this code");
+        check(reg.finishPairing(phone, "zz") == PhoneRegistry.Result.BAD_REQUEST, "pairing: malformed proof");
+        byte[] wrongKey = Pairing.deriveKey(code[0].equals("000000") ? "111111" : "000000", "screen-ABC123", phone);
+        check(reg.finishPairing(phone, PhoneRegistry.token(wrongKey, "pair|" + phone)) == PhoneRegistry.Result.WRONG_CODE
+                && reg.pairingOpen(), "pairing: a wrong code is refused and the code stays up");
+        check(reg.finishPairing(phone, proof) == PhoneRegistry.Result.PAIRED && !reg.pairingOpen()
+                && reg.phoneIds().contains(phone) && events.contains("paired"), "pairing: the right code pairs the phone");
+        String readToken = PhoneRegistry.token(key, "read");
+        check(reg.canRead(readToken) && !reg.canRead(PhoneRegistry.token(wrongKey, "read")) && !reg.canRead(null),
+                "pairing: only the paired phone's read token reads");
+        check(store.data != null && !store.data.contains(code[0] + "\""), "pairing: the code itself is never stored");
+
+        String w1 = CommandCodec.encode(key, 1, "vol", "12");
+        check(reg.verifyCommand(phone, w1) != null, "pairing: a signed command is accepted");
+        check(reg.verifyCommand(phone, w1) == null, "pairing: the same command replayed is refused");
+        check(reg.verifyCommand("phone-OTHER01", CommandCodec.encode(key, 2, "vol", "12")) == null,
+                "pairing: a command claiming another phone is refused");
+        check(reg.verifyCommand(phone, CommandCodec.encode(wrongKey, 3, "vol", "12")) == null, "pairing: a wrong signature is refused");
+        check(reg.verifyCommand(phone, CommandCodec.encode(key, 5, "next", "_")) != null, "pairing: counters may skip ahead");
+
+        PhoneRegistry restarted = new PhoneRegistry("screen-ABC123", store, clock, new java.util.Random(1));
+        check(restarted.canRead(readToken) && restarted.verifyCommand(phone, CommandCodec.encode(key, 5, "next", "_")) == null
+                && restarted.verifyCommand(phone, CommandCodec.encode(key, 6, "next", "_")) != null,
+                "pairing: after a restart the phone is still paired and old counters stay refused");
+
+        check(reg.startPairing("phone-SECOND1") == PhoneRegistry.Start.SHOWN
+                && reg.startPairing("phone-THIRD01") == PhoneRegistry.Start.WAIT, "pairing: one code at a time, 10 s apart");
+        now[0] += PhoneRegistry.START_GAP_MS;
+        check(reg.startPairing("phone-THIRD01") == PhoneRegistry.Start.BUSY && reg.pairingOpen(),
+                "pairing: another phone can't replace a code that's up");
+        reg.finishPairing("phone-SECOND1", repeat64('a'));
+        reg.finishPairing("phone-SECOND1", repeat64('a'));
+        check(reg.startPairing("phone-SECOND1") == PhoneRegistry.Start.SHOWN, "pairing: the same phone may ask for a new code");
+        for (int i = 0; i < PhoneRegistry.MAX_TRIES - 3; i++) {
+            reg.finishPairing("phone-SECOND1", repeat64('a'));
+        }
+        check(reg.finishPairing("phone-SECOND1", repeat64('a')) == PhoneRegistry.Result.LOCKED && !reg.pairingOpen(),
+                "pairing: " + PhoneRegistry.MAX_TRIES + " wrong tries withdraw the code, counted across new codes");
+        check(reg.startPairing("phone-SECOND1") == PhoneRegistry.Start.WAIT && reg.waitMs() == PhoneRegistry.LOCK_MS,
+                "pairing: then no new code for a minute");
+        now[0] += PhoneRegistry.LOCK_MS;
+        reg.startPairing("phone-SECOND1");
+        for (int i = 0; i < PhoneRegistry.MAX_TRIES; i++) {
+            reg.finishPairing("phone-SECOND1", repeat64('a'));
+        }
+        check(reg.waitMs() == 2 * PhoneRegistry.LOCK_MS, "pairing: each lock-out doubles the wait");
+        now[0] += 2 * PhoneRegistry.LOCK_MS;
+        reg.startPairing("phone-SECOND1");
+        reg.cancelPairing();
+        check(reg.startPairing("phone-SECOND1") == PhoneRegistry.Start.WAIT && reg.waitMs() == PhoneRegistry.CANCEL_HOLD_MS,
+                "pairing: Cancel on the car holds off new codes for 5 minutes");
+        now[0] += PhoneRegistry.CANCEL_HOLD_MS;
+        reg.startPairing("phone-SECOND1");
+        now[0] += PhoneRegistry.CODE_MS;
+        check(!reg.pairingOpen() && reg.finishPairing("phone-SECOND1", repeat64('a')) == PhoneRegistry.Result.EXPIRED,
+                "pairing: a code expires after 2 minutes");
+        for (int i = 0; i < PhoneRegistry.MAX_PHONES; i++) {
+            pairForTest(reg, "phone-extra" + i);
+        }
+        check(reg.phoneIds().size() == PhoneRegistry.MAX_PHONES && !reg.phoneIds().contains(phone),
+                "pairing: at most " + PhoneRegistry.MAX_PHONES + " phones, the oldest is forgotten");
+        store.data = "{not json";
+        check(new PhoneRegistry("screen-ABC123", store).phoneIds().isEmpty(), "pairing: a damaged store forgets phones instead of crashing");
+
+        // Over HTTP, as the phone app does it.
+        MemStore st2 = new MemStore();
+        PhoneRegistry phones = new PhoneRegistry("screen-http", st2);
+        final String[] httpCode = new String[1];
+        phones.setListener(new PhoneRegistry.Listener() {
+            public void codeShown(String c, long until) {
+                httpCode[0] = c;
+            }
+
+            public void codeClosed(boolean paired) {
+            }
+        });
+        final List<String> ran = new ArrayList<>();
+        EventHub hub = new EventHub();
+        RemoteApi api = new RemoteApi(hub, phones, null, new RemoteApi.Commands() {
+            public Boolean run(String phoneId, String action, String arg) {
+                ran.add(action + ":" + arg);
+                return action.equals("nope") ? null : action.equals("busy") ? Boolean.FALSE : Boolean.TRUE;
+            }
+        }, "Test car", "1.2.3", null);
+        HttpServer srv = new HttpServer(0, api);
+        srv.start();
+        int port = srv.port();
+        try {
+            HttpURLConnection c = open(port, "/api/hello", "GET");
+            String hello = read(c.getInputStream());
+            check(hello.contains("\"screenId\":\"screen-http\"") && hello.contains("\"pairing\":false"), "pairing http: hello names the screen");
+            String ph = "phone-http-0001";
+            check(open(port, "/api/pair/start?phone=" + ph, "POST").getResponseCode() == 200 && httpCode[0] != null,
+                    "pairing http: start shows a code");
+            byte[] k = Pairing.deriveKey(httpCode[0], "screen-http", ph);
+            check(open(port, "/api/pair/finish?phone=" + ph + "&proof=" + repeat64('b'), "POST").getResponseCode() == 401,
+                    "pairing http: a wrong code gets 401");
+            check(open(port, "/api/pair/finish?phone=" + ph + "&proof=" + PhoneRegistry.token(k, "pair|" + ph), "POST")
+                    .getResponseCode() == 200, "pairing http: the right code pairs");
+            check(open(port, "/api/pair/finish?phone=" + ph + "&proof=" + PhoneRegistry.token(k, "pair|" + ph), "POST")
+                    .getResponseCode() == 409, "pairing http: the code can't be used twice");
+
+            check(post(port, ph, CommandCodec.encode(k, 1, "vol", "9")) == 200 && ran.contains("vol:9"), "pairing http: a signed command runs");
+            check(post(port, ph, CommandCodec.encode(k, 1, "vol", "9")) == 401 && ran.size() == 1, "pairing http: a replay gets 401 and doesn't run");
+            check(post(port, null, CommandCodec.encode(k, 2, "vol", "9")) == 401, "pairing http: no phone header gets 401");
+            check(post(port, ph, "v1|3|vol|9|" + repeat64('c')) == 401, "pairing http: a forged tag gets 401");
+            check(post(port, ph, CommandCodec.encode(k, 4, "nope", "_")) == 400, "pairing http: an unknown action gets 400");
+            check(post(port, ph, CommandCodec.encode(k, 5, "nav", CommandCodec.hexArg("Mall Road"))) == 200
+                    && ran.contains("nav:" + CommandCodec.hexArg("Mall Road")), "pairing http: a hex text argument arrives intact");
+            check(post(port, ph, CommandCodec.encode(k, 6, "forget", "_")) == 200 && phones.phoneIds().isEmpty()
+                    && !phones.canRead(PhoneRegistry.token(k, "read")), "pairing http: forget unpairs the phone");
+            check(post(port, ph, CommandCodec.encode(k, 7, "vol", "9")) == 401, "pairing http: a forgotten phone can't send commands");
+        } finally {
+            srv.stop();
+        }
+    }
+
+    private static int post(int port, String phoneId, String wire) throws IOException {
+        HttpURLConnection c = (HttpURLConnection) new URL("http://127.0.0.1:" + port + "/api/cmd").openConnection();
+        c.setRequestMethod("POST");
+        c.setDoOutput(true);
+        c.setConnectTimeout(3000);
+        c.setReadTimeout(3000);
+        if (phoneId != null) {
+            c.setRequestProperty("X-Phone", phoneId);
+        }
+        c.getOutputStream().write(wire.getBytes(StandardCharsets.UTF_8));
+        c.getOutputStream().close();
+        return c.getResponseCode();
+    }
+
+    private static String repeat64(char ch) {
+        return new String(new char[64]).replace('\0', ch);
     }
 
     private static HttpURLConnection open(int port, String path, String method) throws IOException {
