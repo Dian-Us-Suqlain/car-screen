@@ -19,4 +19,4 @@ body:
       description: For example, the screen size, or a vendor app it should work with
   - type: markdown
     attributes:
-      value: Accepted ideas get a spec in `docs/specs/` before any code. See CONTRIBUTING.md.
+      value: Accepted ideas are agreed in the issue before any code. See CONTRIBUTING.md.

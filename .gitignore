@@ -9,3 +9,7 @@ private/
 *.jks
 __pycache__/
 *.pyc
+
+# Internal specs and plans live only in the private repo
+docs/specs/
+docs/implementation/

@@ -7,13 +7,13 @@ Please keep it that way.
 
 Every change, a bug fix included, goes through the same steps:
 
-1. **Spec** in `docs/specs/<task>.md`: the problem, how others solve it, options with trade-offs,
-   risks and open questions. For a bug: the symptom, the cause with evidence, and the fix.
-2. **Plan** in `docs/implementation/<task>/`: steps, files to change, tests to add, how it's verified.
-3. **Build** it once the spec and plan are agreed. Open an issue first for anything bigger than a typo.
+1. **Issue first** for anything bigger than a typo: describe the problem or idea. For a bug: the
+   symptom, what you think causes it, and how to reproduce it.
+2. **Agree the approach** in the issue before writing code: what changes, and how it will be tested.
+3. **Build** it once the approach is agreed.
 4. **Test** it: `./test.sh`, `scripts/privacy-check.sh`, and on a real head unit if it touches the UI.
 5. **Review** the change before asking for a merge.
-6. **Docs**: update the README, the [changelog](CHANGELOG.md) and any spec the change affects.
+6. **Docs**: update the README and the [changelog](CHANGELOG.md) if the change affects them.
 
 ## Setup
 

@@ -56,7 +56,6 @@ from GPS, no network). Every colour comes from [`theme.json`](app/assets/theme.j
 **Apps page**
 - The first Radio open of each drive tunes to FM 106.2, so the radio never starts on static
   (`radioDefault` in `theme.json`; `"off"` turns it off). Later opens keep your station.
-  See [quick wins](docs/features/quick-wins.md).
 
 **Phone remote**
 
@@ -110,29 +109,21 @@ app/
     ui/              custom views: gauge, map, visualiser, pager, theme host
 tests/               AllTests.java + test vectors
 scripts/             icon generator, privacy check, screenshot blur
-docs/                specs, implementation plans, screenshots
+docs/                feature guide and screenshots
 ```
 
 ## Roadmap
 
-- Done: **quick wins** ([feature page](docs/features/quick-wins.md)): gear ranges, FM 106.2, air quality,
-  visualiser styles.
-- Next, from the [feasibility report](docs/specs/ideas-backlog.md), in this order:
+- Done: gear ranges, FM 106.2, air quality, visualiser styles.
+- Next, in this order:
   - **Daily use:** namaz times, startup greeting, destination prompt, journeys, todos, news.
   - **Map layers:** traffic signals, aircraft, camera spots, offline cache.
   - **Look and feel:** weather themes, more themes, sports mode, games.
-- Later: polish and quality checks for the neon UI (plan step 05), theme accents switchable on the unit.
+- Later: polish and quality checks for the neon UI, theme accents switchable on the unit.
 
 ## Docs
 
-Every piece of work starts with a spec and a plan, kept in [`docs/`](docs):
-
-- Specs: [neon launcher UI](docs/specs/neon-launcher-ui.md) · [custom launcher](docs/specs/custom-launcher.md) ·
-  [phone remote](docs/specs/phone-remote.md) · [repo setup](docs/specs/repo-setup.md)
-- Features: [phone remote](docs/features/phone-remote.md)
-- Plans: [neon launcher UI](docs/implementation/neon-launcher-ui/00-overview.md) ·
-  [phone remote](docs/implementation/phone-remote/00-overview.md) ·
-  [repo setup](docs/implementation/repo-setup/00-overview.md)
+- [Phone remote: set up and use](docs/features/phone-remote.md)
 - [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md)
 
 ## Credits

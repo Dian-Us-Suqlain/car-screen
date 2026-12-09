@@ -2,7 +2,7 @@
 
 <!-- One or two sentences. Link the issue if there is one. -->
 
-Spec: `docs/specs/...` · Plan: `docs/implementation/.../`
+Issue: #
 
 ## How it was tested
 

@@ -5,8 +5,6 @@ Screen, pair it with a code shown on the car, and the phone shows what the car s
 
 <img src="../screenshots/remote.png" alt="Media tab" width="240"> <img src="../screenshots/remote-drive.png" alt="Drive tab" width="240">
 
-Spec: [phone-remote.md](../specs/phone-remote.md) · Plan: [implementation/phone-remote](../implementation/phone-remote/00-overview.md)
-
 ## Set up
 
 1. Turn on your phone's hotspot and let the head unit join it.

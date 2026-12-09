@@ -27,7 +27,7 @@ All notable changes to this project are listed here. The format follows
   show where the car really is.
 
 ### Changed
-- Gear estimate ranges follow the owner's car: 2nd from 10 km/h, 3rd from 30, 4th from 50, 5th from 86.
+- New gear estimate ranges (`gearBands` in `theme.json`): 2nd from 10 km/h, 3rd from 30, 4th from 50, 5th from 86.
 - README screenshots show Badshahi Mosque, Lahore, instead of a blurred map.
 - Favourite cards centre their icon and labels.
 
